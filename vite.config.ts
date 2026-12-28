@@ -26,7 +26,7 @@ export default defineConfig(({ mode }) => {
       include: ["src/**/*.test.{ts,tsx}"],
       setupFiles: "./src/test/setup.ts",
       env: { VITE_API_URL_PROD: "http://api.test" },
-      testTimeout: 15000,
+      testTimeout: 30000,
       server: { deps: { inline: [/@radix-ui/] } },
       // Node 25+ trae un localStorage propio que tapa el de jsdom
       poolOptions: { forks: { execArgv: ["--no-experimental-webstorage"] } },

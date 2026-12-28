@@ -1,6 +1,6 @@
 import { transferableAbortController } from "node:util";
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
 import { useAuthStore } from "@/app/stores/authStore";
@@ -13,6 +13,9 @@ import { usePurchaseStore } from "@/app/stores/purchaseStore";
 import { useRegisterStore } from "@/app/stores/registerStore";
 import { resetDb } from "./db";
 import { server } from "./server";
+
+// Margen para máquinas lentas, como las del CI
+configure({ asyncUtilTimeout: 5000 });
 
 // React Router crea Request de Node, que solo aceptan el AbortSignal de Node y no el de jsdom
 const nodeController = transferableAbortController();

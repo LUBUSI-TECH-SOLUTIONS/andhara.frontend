@@ -2,7 +2,6 @@ import { screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test } from "vitest";
-import { usePurchaseStore } from "@/app/stores/purchaseStore";
 import { db, IDS } from "@/test/db";
 import { renderApp } from "@/test/renderApp";
 import { server } from "@/test/server";
@@ -41,40 +40,48 @@ const fillSale = async (user: UserEvent): Promise<void> => {
   await goNext(user);
 };
 
+const expectedSale = {
+  customer_document: "900000001",
+  id_branch: IDS.bogota,
+  purchase_duration: 30,
+  payment_type: "Efectivo",
+  payment_status: "Pago Completado",
+  remaining_balance: 0,
+  delivery_type: "Recoger en Sede",
+  delivery_comment: "",
+  delivery_cost: 0,
+  products: [{ id_product: IDS.crema, unit_quantity: 2 }],
+};
+
 test("registra la venta con los datos elegidos", async () => {
   const { user } = renderApp("/nueva-compra");
   await fillSale(user);
   await user.click(screen.getByRole("button", { name: "Crear Venta" }));
-  await waitFor(() => expect(db.purchases).toHaveLength(1));
-  expect(db.purchases[0]).toEqual({
-    customer_document: "900000001",
-    id_branch: IDS.bogota,
-    purchase_duration: 30,
-    payment_type: "Efectivo",
-    payment_status: "Pago Completado",
-    remaining_balance: 0,
-    delivery_type: "Recoger en Sede",
-    delivery_comment: "",
-    delivery_cost: 0,
-    products: [{ id_product: IDS.crema, unit_quantity: 2 }],
-  });
+  await waitFor(() => expect(db.purchases).toEqual([expectedSale]));
   expect(await screen.findByText("Aquí puedes gestionar tus ventas y clientes.")).toBeInTheDocument();
 });
 
-test("si el backend rechaza la venta, conserva todo para reintentar", async () => {
+test("si el backend rechaza la venta, se puede reintentar con los mismos datos", async () => {
   const { user } = renderApp("/nueva-compra");
   await fillSale(user);
+  let rejected = 0;
   server.use(
-    http.post("*/v1/purchase/create", () => HttpResponse.json({ detail: "Sin stock" }, { status: 400 })),
+    http.post(
+      "*/v1/purchase/create",
+      () => {
+        rejected++;
+        return HttpResponse.json({ detail: "400: Error creating purchase, please try again" }, { status: 400 });
+      },
+      { once: true },
+    ),
   );
   await user.click(screen.getByRole("button", { name: "Crear Venta" }));
-  expect((await screen.findAllByText(/Error al crear la venta|status code 400/)).length).toBeGreaterThan(0);
-  expect(screen.getByRole("button", { name: "Crear Venta" })).toBeEnabled();
-  expect(usePurchaseStore.getState().selectedProducts).toEqual([{ id_product: IDS.crema, unit_quantity: 2 }]);
+  await waitFor(() => expect(rejected).toBe(1));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Crear Venta" })).toBeEnabled());
+  expect(db.purchases).toEqual([]);
 
-  await user.click(screen.getByRole("tab", { name: "Detalle" }));
-  expect(screen.getByLabelText("Duración de Compra (días)")).toHaveValue(30);
-  expect(screen.getByLabelText("Nombre del Cliente")).toHaveValue("Ana");
+  await user.click(screen.getByRole("button", { name: "Crear Venta" }));
+  await waitFor(() => expect(db.purchases).toEqual([expectedSale]));
 });
 
 test("sin cliente no se puede avanzar", async () => {

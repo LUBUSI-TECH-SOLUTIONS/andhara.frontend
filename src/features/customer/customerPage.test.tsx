@@ -26,12 +26,18 @@ test("lista los clientes", async () => {
   expect(screen.getByText("900000002")).toBeInTheDocument();
 });
 
+// La tabla se vacía mientras carga: hay que comprobar ambas filas en el mismo momento
+const waitForOnlyLuis = () =>
+  waitFor(() => {
+    expect(screen.getByText("900000002")).toBeInTheDocument();
+    expect(screen.queryByText("900000001")).not.toBeInTheDocument();
+  });
+
 test("busca en la API por nombre", async () => {
   const { user } = renderApp("/clientes");
   await waitForCustomers();
   await user.type(screen.getByPlaceholderText("Buscar clientes..."), "Luis");
-  await waitFor(() => expect(screen.queryByText("900000001")).not.toBeInTheDocument());
-  expect(await screen.findByText("900000002")).toBeInTheDocument();
+  await waitForOnlyLuis();
 });
 
 test("filtra por sede", async () => {
@@ -39,8 +45,7 @@ test("filtra por sede", async () => {
   await waitForCustomers();
   await user.click(screen.getAllByRole("combobox")[0]);
   await user.click(await screen.findByRole("option", { name: "Sede Valledupar" }));
-  await waitFor(() => expect(screen.queryByText("900000001")).not.toBeInTheDocument());
-  expect(await screen.findByText("900000002")).toBeInTheDocument();
+  await waitForOnlyLuis();
 });
 
 test("muestra el historial de compras", async () => {
