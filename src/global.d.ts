@@ -1,11 +1,9 @@
-declare module '*.css';
 /// <reference types="vite/client" />
+declare module '*.css';
 
 interface ImportMetaEnv {
   readonly VITE_API_URL_PROD: string;
-
-  // puedes agregar más si las tienes
-  // readonly VITE_OTRA_VARIABLE: string;
+  readonly VITE_MOCK_API?: string;
 }
 
 interface ImportMeta {
