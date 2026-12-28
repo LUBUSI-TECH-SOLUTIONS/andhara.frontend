@@ -176,12 +176,9 @@ class ApiClient {
    }
 
    public async request<T = any>(config: ApiRequestConfig): Promise<ApiResponse<T>> {
-      try {
-         const response = await this.axiosInstance.request<T>(config);
-         return this.normalizeResponse(response);
-      } catch (error) {
-         throw error; // Error is already normalized by interceptor
-      }
+      // Los errores ya llegan normalizados por el interceptor
+      const response = await this.axiosInstance.request<T>(config);
+      return this.normalizeResponse(response);
    }
 
    public async get<T = any>(url: string, config?: Omit<ApiRequestConfig, 'headers'> & { headers?: any }): Promise<ApiResponse<T>> {

@@ -90,7 +90,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           localStorage.removeItem('authToken')
           set({ token: null, isAuthenticated: false, expiryTime: null, lastActive: Date.now() }); //Resetea el lastActive
         }
-      } catch (error) {
+      } catch {
         localStorage.removeItem('authToken');
         set({ token: null, isAuthenticated: false, expiryTime: null, lastActive: Date.now() });//Resetea el lastActive
       }
@@ -102,7 +102,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 export const useAuthCheck = () => {
   const { token, expiryTime, isAuthenticated, logout, lastActive } = useAuthStore(); // Obtiene refreshToken del store
   const inactivityTimeout = 60 * 60 * 1000;
-  const refreshThreshold = 60 * 1000;
 
   useEffect(() => {
     if (!isAuthenticated || !token || !expiryTime) {
@@ -117,14 +116,6 @@ export const useAuthCheck = () => {
       if (isInactive || timeUntilExpiry <= 0) {
         logout();
         return;
-      }
-
-      if (timeUntilExpiry <= refreshThreshold) {
-        try {
-        } catch (refreshError) {
-          console.error("Error refreshing token:", refreshError);
-          logout();
-        }
       }
     }, 5000);
 

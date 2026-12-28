@@ -112,7 +112,7 @@ const debouncedSearch = debounce(async (search: string, set: any, get: any) => {
       return
     }
     set({ filteredCustomers: result, isLoading: false })
-  } catch (error) {
+  } catch {
     set({ error: "Error fetching customers" })
   }
 }, 500) 
