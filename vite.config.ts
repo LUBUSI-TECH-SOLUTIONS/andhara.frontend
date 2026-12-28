@@ -16,6 +16,9 @@ export default defineConfig(({ mode }) => {
       alias: {
         "@": path.resolve(__dirname, "./src"),
       },
+      // Solo en pruebas: el diálogo y el selector de Radix traen versiones distintas de
+      // focus-scope, y en jsdom se disputan el foco en un bucle infinito
+      dedupe: process.env.VITEST ? ["@radix-ui/react-focus-scope"] : [],
     },
     base: "/",
     test: {
@@ -24,6 +27,7 @@ export default defineConfig(({ mode }) => {
       setupFiles: "./src/test/setup.ts",
       env: { VITE_API_URL_PROD: "http://api.test" },
       testTimeout: 15000,
+      server: { deps: { inline: [/@radix-ui/] } },
       // Node 25+ trae un localStorage propio que tapa el de jsdom
       poolOptions: { forks: { execArgv: ["--no-experimental-webstorage"] } },
     },
