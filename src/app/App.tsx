@@ -3,9 +3,13 @@ import { useAuthCheck } from "@/app/stores/authStore";
 import { RouterProvider } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
 import { CustomerDialog } from "@/features/customer/components/customerDialog";
-import router from "@/app/routes/routes.tsx";
+import appRouter from "@/app/routes/routes.tsx";
 
-const App = () => {
+interface AppProps {
+  router?: typeof appRouter;
+}
+
+const App = ({ router = appRouter }: AppProps) => {
   useAuthCheck()
 
   return (

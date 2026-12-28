@@ -28,7 +28,7 @@ export const useRegisterStore = create<RegisterState>((set, get) => ({
         error: null,
       });
       await get().getUsers()
-    } catch (error) {
+    } catch {
       set({
         error: "Register failed. Please check your credentials and try again.",
         isLoading: false,
@@ -45,7 +45,7 @@ export const useRegisterStore = create<RegisterState>((set, get) => ({
         error: null,
       });
       return users;
-    } catch (error) {
+    } catch {
       set({
         error: "Error fetching user",
         isLoading: false,
@@ -62,7 +62,7 @@ export const useRegisterStore = create<RegisterState>((set, get) => ({
         error: null,
         success: "User deleted successfully",
       }));
-    } catch (error) {
+    } catch {
       set({
         error: "Error deleting user",
         isLoading: false,
