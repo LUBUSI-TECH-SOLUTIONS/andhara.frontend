@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { server } from "@/test/server";
 import { useCustomerStore } from "./customerStore";
 
@@ -67,11 +67,17 @@ test("una recarga atrasada que falla no marca el historial más reciente", async
   expect(store().customerPurchase?.historical_purchases).toBe(2);
 });
 
-test("una búsqueda atrasada no corta la carga de la más reciente", async () => {
+/** Cada consulta de la lista responde cuando la prueba la libera. */
+const holdCustomers = () => {
   const release: ((response: Response) => void)[] = [];
   server.use(
     http.get("*/v1/customer/customers", () => new Promise<Response>((resolve) => release.push(resolve))),
   );
+  return release;
+};
+
+test("una búsqueda atrasada no corta la carga de la más reciente", async () => {
+  const release = holdCustomers();
   const first = store().fetchCustomers();
   await vi.waitFor(() => expect(release).toHaveLength(1));
   const second = store().fetchCustomers();
@@ -84,4 +90,37 @@ test("una búsqueda atrasada no corta la carga de la más reciente", async () =>
   release[1](HttpResponse.json([]));
   await second;
   expect(store().isLoading).toBe(false);
+});
+
+test("un fallo atrasado de la lista se ignora", async () => {
+  const release = holdCustomers();
+  const error = vi.spyOn(toast, "error");
+  onTestFinished(() => error.mockRestore());
+  const first = store().fetchCustomers();
+  await vi.waitFor(() => expect(release).toHaveLength(1));
+  const second = store().fetchCustomers();
+  await vi.waitFor(() => expect(release).toHaveLength(2));
+
+  release[1](HttpResponse.json([]));
+  await second;
+  release[0](HttpResponse.error());
+  await first;
+
+  expect(error).not.toHaveBeenCalled();
+  expect(store().error).toBeNull();
+});
+
+test("tras una búsqueda fallida, volver a la anterior sin respuesta deja la página 1", async () => {
+  const rows = Array.from({ length: 6 }, () => ({}));
+  server.use(http.get("*/v1/customer/customers", () => HttpResponse.json(rows)));
+  await store().goToPage(1);
+  server.use(http.get("*/v1/customer/customers", () => HttpResponse.error()));
+
+  store().setSearch("Luis");
+  await store().goToPage(0);
+  store().setSearch("");
+  await store().goToPage(0);
+
+  expect(store().pageIndex).toBe(0);
+  expect(store().displayedCustomers).toEqual([]);
 });

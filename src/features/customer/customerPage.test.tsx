@@ -1,7 +1,8 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
-import { http } from "msw";
-import { expect, test, vi } from "vitest";
+import { http, HttpResponse } from "msw";
+import { toast } from "sonner";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { useCustomerStore } from "@/app/stores/customers/customerStore";
 import { CustomerService } from "@/features/customer/services/customerService";
 import { formaterDate } from "@/lib/utils";
@@ -243,6 +244,7 @@ test("muestra los resultados de la última búsqueda", async () => {
     }),
   );
   const requests = vi.spyOn(CustomerService, "getCustomers");
+  onTestFinished(() => requests.mockRestore());
   const { user } = renderApp("/clientes");
   await waitForCustomers();
   await search(user, "Ana");
@@ -257,5 +259,86 @@ test("muestra los resultados de la última búsqueda", async () => {
   });
   expect(screen.getByText("900000002")).toBeInTheDocument();
   expect(screen.queryByText("900000001")).not.toBeInTheDocument();
-  requests.mockRestore();
+});
+
+const listFails = (options?: { once: boolean }) =>
+  server.use(http.get("*/v1/customer/customers", () => HttpResponse.error(), options));
+
+const spyErrorToast = () => {
+  const toastError = vi.spyOn(toast, "error");
+  onTestFinished(() => toastError.mockRestore());
+  return toastError;
+};
+
+/** Espera a que la consulta que falla termine y avise. */
+const waitForFailure = (toastError: ReturnType<typeof spyErrorToast>) =>
+  waitFor(() => {
+    expect(toastError).toHaveBeenCalledTimes(1);
+    expect(useCustomerStore.getState().isLoading).toBe(false);
+  });
+
+test("si falla el cambio de página, se conserva la actual y se puede reintentar", async () => {
+  addCustomers(9);
+  const toastError = spyErrorToast();
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  listFails({ once: true });
+
+  await user.click(nextButton());
+  await waitForFailure(toastError);
+
+  expect(screen.getByText("Página 1")).toBeInTheDocument();
+  expect(screen.getByText("900000001")).toBeInTheDocument();
+  expect(nextButton()).toBeEnabled();
+  await goToSecondPage(user, "910000003");
+});
+
+test.each([
+  ["la búsqueda", (user: UserEvent) => search(user, "Luis")],
+  ["el filtro de sede", (user: UserEvent) => chooseBranch(user, "Sede Valledupar")],
+  ["el cambio de filas", (user: UserEvent) => chooseRows(user, "10")],
+])("si falla %s, no quedan las filas anteriores", async (_, action) => {
+  addCustomers(9);
+  const toastError = spyErrorToast();
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await goToSecondPage(user, "910000003");
+  listFails();
+
+  await action(user);
+  await waitForFailure(toastError);
+
+  expect(screen.getByText("Página 1")).toBeInTheDocument();
+  expect(screen.getByText("No se encontrarón resultados.")).toBeInTheDocument();
+  expect(screen.queryByText("910000003")).not.toBeInTheDocument();
+  expect(nextButton()).toBeDisabled();
+});
+
+test("si falla la recarga de la página, se conservan las filas", async () => {
+  addCustomers(9);
+  const toastError = spyErrorToast();
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await goToSecondPage(user, "910000003");
+  listFails();
+
+  await act(() => useCustomerStore.getState().fetchCustomers());
+  await waitForFailure(toastError);
+
+  expect(screen.getByText("Página 2")).toBeInTheDocument();
+  expect(screen.getByText("910000003")).toBeInTheDocument();
+  expect(nextButton()).toBeEnabled();
+});
+
+test("no deja cambiar de página mientras carga", async () => {
+  addCustomers(9);
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await goToSecondPage(user, "910000003");
+  server.use(http.get("*/v1/customer/customers", () => new Promise<Response>(() => {})));
+
+  await user.click(nextButton());
+
+  expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
+  expect(nextButton()).toBeDisabled();
 });

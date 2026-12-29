@@ -36,6 +36,9 @@ export const createActionsSlice: StateCreator<
   fetchCustomers: async () => {
     const { setIsLoading, setError, goToPage, search, filters, pageIndex, pageSize } = get();
     const request = ++latestCustomersRequest;
+    const id_branch = filters.branch?.id_branch ?? null;
+    // Lo que se pide, sin contar la página
+    const query = JSON.stringify([search, id_branch, pageSize]);
     setIsLoading(true);
 
     try {
@@ -44,7 +47,7 @@ export const createActionsSlice: StateCreator<
         search,
         skip: pageIndex * pageSize,
         limit: pageSize + 1,
-        id_branch: filters.branch?.id_branch ?? null,
+        id_branch,
       });
       if (request !== latestCustomersRequest) return;
       const customers = response.data || [];
@@ -55,12 +58,20 @@ export const createActionsSlice: StateCreator<
       set({
         displayedCustomers: customers.slice(0, pageSize),
         hasNextPage: customers.length > pageSize,
+        shownPage: { query, pageIndex },
       });
     } catch (error: any) {
       if (request !== latestCustomersRequest) return;
       const message = error.message || "Failed to fetch customers";
       setError(message);
       toast.error(message);
+      const { shownPage } = get();
+      if (shownPage?.query === query) {
+        // Las filas siguen sirviendo: se vuelve a la página a la que pertenecen
+        set({ pageIndex: shownPage.pageIndex });
+      } else {
+        set({ pageIndex: 0, displayedCustomers: [], hasNextPage: false, shownPage: null });
+      }
     } finally {
       if (request === latestCustomersRequest) setIsLoading(false);
     }
