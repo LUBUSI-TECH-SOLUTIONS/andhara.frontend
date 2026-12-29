@@ -27,8 +27,7 @@ export const routes: RouteObject[] = [
           { path: "/clientes", element: <CustomerPage /> },
           { path: "/productos", element: <ProductsPage /> },
           { path: "/usuarios", element: <RegisterForm /> },
-          { path: "/nueva-compra/:customer_document", element: <PurchasePage />},
-          { path: "/nueva-compra/", element: <PurchasePage />},
+          { path: "/nueva-compra/:customer_document?", element: <PurchasePage />},
         ]
       }
     ]
