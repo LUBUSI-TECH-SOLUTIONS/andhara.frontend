@@ -1,5 +1,5 @@
 import apiClient from "@/app/apiClient"
-import type { Product } from "@/features/products/types/productTypes"
+import type { Product, ProductUpdate } from "@/features/products/types/productTypes"
 
 export const productApi = {
   list: async (): Promise<Product[]> => {
@@ -9,6 +9,11 @@ export const productApi = {
 
   create: async (product: Omit<Product, "id_product">): Promise<Product> => {
     const response = await apiClient.post<Product>("/v1/product/create-product", product)
+    return response.data
+  },
+
+  update: async (id: string, product: ProductUpdate): Promise<Product> => {
+    const response = await apiClient.put<Product>(`/v1/product/update-product/${id}`, product)
     return response.data
   },
 

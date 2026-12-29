@@ -35,7 +35,7 @@ import {
 import {
    productsSchema,
    type ProductFormValues,
-} from "@/features/products/schema/productsShema";
+} from "@/features/products/schema/productSchema";
 import { Loader2 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";

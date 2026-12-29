@@ -51,6 +51,11 @@ export interface Product {
 }
 
 /**
+ * Data sent to update a product. `stock` carries only the branches that changed.
+ */
+export type ProductUpdate = Omit<Product, "id_product" | "stock"> & { stock?: StockInfo[] }
+
+/**
  * Represents filters that can be applied to a product table view.
  */
 export interface ProductTableFilters {

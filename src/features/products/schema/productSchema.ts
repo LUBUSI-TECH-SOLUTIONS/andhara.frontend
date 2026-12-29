@@ -1,9 +1,22 @@
 import { z } from "zod"
 
+// El vacío se revisa antes de convertir: Number("") es 0.
+// El tipo de entrada se declara como número, que es el que usa el formulario
+const quantitySchema = z.preprocess(
+  (value) => (value === "" ? undefined : typeof value === "string" ? Number(value) : value),
+  z
+    .number({
+      required_error: "La cantidad es requerida",
+      invalid_type_error: "La cantidad debe ser un número entero",
+    })
+    .int("La cantidad debe ser un número entero")
+    .min(0, "La cantidad no puede ser negativa"),
+) as z.ZodType<number, z.ZodTypeDef, number>
+
 const stockInfoSchema = z.object({
   id_product: z.string().optional(),
   id_branch: z.string(),
-  quantity: z.coerce.number().min(0, "La cantidad no puede ser negativa"),
+  quantity: quantitySchema,
 })
 
 export const productsSchema = z.object({
