@@ -99,6 +99,20 @@ export const PurchasePage = () => {
     mode: "onChange",
   })
 
+  // El saldo y el comentario son de cada cliente: se borran al pasar de uno a otro,
+  // no al elegir el primero
+  const lastDocument = useRef<string | undefined>(undefined)
+
+  useEffect(() => {
+    const document = saleCustomer?.customer_document
+    if (!document) return
+    if (lastDocument.current && lastDocument.current !== document) {
+      form.resetField("remaining_balance")
+      form.resetField("delivery_comment")
+    }
+    lastDocument.current = document
+  }, [saleCustomer?.customer_document, form])
+
   const isSelectCustomer = saleCustomer?.branch.id_branch ? false : true
 
   useEffect(() => {
