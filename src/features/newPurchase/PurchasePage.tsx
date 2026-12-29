@@ -13,7 +13,6 @@ import { useForm } from "react-hook-form"
 import { PurchaseFormValue, purchaseSchema } from "../dashboard/schema/purchaseSchema"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { PurchaseRequest } from "../dashboard/types/purchaseTypes"
-import { toast } from "sonner"
 import { Separator } from "@/components/ui/separator"
 import { formatCurrency } from "@/lib/format"
 import { formaterDate } from "@/lib/utils"
@@ -23,7 +22,7 @@ import { useNavigate } from "react-router-dom"
 
 
 export const PurchasePage = () => {
-  const { activeTab, setActiveTab, selectedProducts, createPurchase, isLoading,  } = usePurchaseStore()
+  const { activeTab, setActiveTab, selectedProducts, createPurchase, isLoading, resetSale } = usePurchaseStore()
   const { selectedCustomer, clearFilters, fetchCustomerPurchases, customerPurchase, clearSelectedCustomer } = useCustomerStore()
   const navigate = useNavigate()
 
@@ -32,6 +31,13 @@ export const PurchasePage = () => {
       clearSelectedCustomer()
     }
   }, [])
+
+  // Vacía el carrito al cambiar de cliente y al salir de la pantalla
+  useEffect(() => {
+    return () => {
+      resetSale()
+    }
+  }, [selectedCustomer?.customer_document])
 
   const form = useForm<PurchaseFormValue>({
     resolver: zodResolver(purchaseSchema),
@@ -56,6 +62,8 @@ export const PurchasePage = () => {
   }, [selectedCustomer])
 
   const onSubmit = async (data: PurchaseFormValue) => {
+    // Un segundo envío no debe sacar de la pantalla mientras el primero sigue en curso
+    if (usePurchaseStore.getState().isLoading) return
     try {
       const finalData: PurchaseRequest = {
         customer_document: selectedCustomer?.customer_document || "",
@@ -70,14 +78,15 @@ export const PurchasePage = () => {
         products: selectedProducts,
       }
       await createPurchase(finalData)
-      
+
       clearFilters()
       form.reset()
-      navigate(-1)
-      toast.success("Venta creada exitosamente")
-    } catch (error: any) {
-      const errorMessage = error.response?.data?.message || "Error al crear la venta"
-      toast.error(errorMessage || "Error al crear la venta")
+      navigate("/dashboard")
+    } catch {
+      // El aviso ya lo muestra createPurchase; el historial dice si la venta quedó registrada
+      if (selectedCustomer?.customer_document) {
+        fetchCustomerPurchases(selectedCustomer.customer_document)
+      }
     }
   }
   return (

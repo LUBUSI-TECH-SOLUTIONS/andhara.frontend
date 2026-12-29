@@ -12,7 +12,7 @@ import { SelectedProdcutsCard } from "@/features/newPurchase/components/selected
 export const PurchaseFormProducts = () => {
   const { selectedCustomer } = useCustomerStore()
   const { fetchProducts, allProducts, isLoading } = useProductStore()
-  const { addOrUpdateProduct, removeUnitFromProduct, selectedProducts, closeModal, setActiveTab } = usePurchaseStore()
+  const { addOrUpdateProduct, removeUnitFromProduct, selectedProducts, resetSale, setActiveTab } = usePurchaseStore()
 
   const handleNext = () => {
     setActiveTab("summary")
@@ -120,7 +120,7 @@ export const PurchaseFormProducts = () => {
           variant="outline"
           type="button"
           className="mt-4"
-          onClick={closeModal}
+          onClick={resetSale}
         >
           Cancelar
         </Button>

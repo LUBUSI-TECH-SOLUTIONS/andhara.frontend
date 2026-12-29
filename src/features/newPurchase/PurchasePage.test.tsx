@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test } from "vitest";
+import { usePurchaseStore } from "@/app/stores/purchaseStore";
 import { db, IDS } from "@/test/db";
 import { renderApp } from "@/test/renderApp";
 import { server } from "@/test/server";
@@ -39,6 +40,14 @@ const fillSale = async (user: UserEvent): Promise<void> => {
   await user.click(crema.getByRole("button", { name: "Aumentar" }));
   await goNext(user);
 };
+
+/** El texto está visible y es el único aviso. */
+const expectToasts = async (text: string) => {
+  expect(await screen.findByText(text)).toBeInTheDocument();
+  expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(1);
+};
+
+const emptySale = { selectedProducts: [], activeTab: "details" };
 
 const expectedSale = {
   customer_document: "900000001",
@@ -121,4 +130,112 @@ test("sin productos no se puede crear la venta", async () => {
   await fillDetails(user);
   await user.click(screen.getByRole("tab", { name: "Resumen" }));
   expect(screen.getByRole("button", { name: "Crear Venta" })).toBeDisabled();
+});
+
+
+test("al abrir por URL directa, la venta se confirma con un solo aviso y va al dashboard", async () => {
+  const { user, router } = renderApp("/nueva-compra", { history: [] });
+  await fillSale(user);
+  await user.click(screen.getByRole("button", { name: "Crear Venta" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/dashboard"));
+  await expectToasts("Venta creada correctamente");
+  expect(usePurchaseStore.getState()).toMatchObject(emptySale);
+});
+
+test("un doble clic registra una sola venta", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await fillSale(user);
+  await user.dblClick(screen.getByRole("button", { name: "Crear Venta" }));
+  await screen.findByText("Aquí puedes gestionar tus ventas y clientes.");
+  expect(db.purchases).toHaveLength(1);
+});
+
+test("un segundo envío mientras se registra la venta no abandona la pantalla", async () => {
+  const { user, router } = renderApp("/nueva-compra");
+  await fillSale(user);
+  let respond = () => {};
+  const pending = new Promise<void>((resolve) => (respond = resolve));
+  let sent = 0;
+  server.use(
+    http.post("*/v1/purchase/create", async () => {
+      sent++;
+      await pending;
+      return HttpResponse.error();
+    }),
+  );
+  const form = screen.getByRole("button", { name: "Crear Venta" }).closest("form")!;
+  await act(async () => {
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+  });
+  await waitFor(() => expect(sent).toBe(1));
+  expect(router.state.location.pathname).toBe("/nueva-compra");
+
+  respond();
+  await expectToasts("No se pudo conectar con el servidor");
+  expect(sent).toBe(1);
+  expect(usePurchaseStore.getState().selectedProducts).toHaveLength(1);
+});
+
+test("si se cae la conexión, conserva el carrito y pide revisar el historial", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await fillSale(user);
+  server.use(http.post("*/v1/purchase/create", () => HttpResponse.error()));
+  await user.click(screen.getByRole("button", { name: "Crear Venta" }));
+  await expectToasts("No se pudo conectar con el servidor");
+  expect(screen.getByText("Revisa el historial del cliente antes de repetir la venta")).toBeInTheDocument();
+  expect(usePurchaseStore.getState().selectedProducts).toEqual([{ id_product: IDS.crema, unit_quantity: 2 }]);
+});
+
+test("tras un fallo, vuelve a pedir el historial del cliente", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await fillSale(user);
+  // La venta queda registrada, pero la respuesta se pierde
+  server.use(
+    http.post("*/v1/purchase/create", () => {
+      db.customers[0].last_purchase!.total_purchase = 23800;
+      return HttpResponse.error();
+    }),
+  );
+  await user.click(screen.getByRole("button", { name: "Crear Venta" }));
+  expect(await screen.findByText(/23\.800/)).toBeInTheDocument();
+});
+
+test("cancelar vacía el carrito", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await fillSale(user);
+  await user.click(screen.getByRole("tab", { name: "Productos" }));
+  expect(usePurchaseStore.getState().selectedProducts).toHaveLength(1);
+  await user.click(screen.getByRole("button", { name: "Cancelar" }));
+  expect(usePurchaseStore.getState()).toMatchObject(emptySale);
+});
+
+test("cambiar de cliente vacía el carrito", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await fillSale(user);
+  await user.click(screen.getByRole("tab", { name: "Detalle" }));
+  expect(usePurchaseStore.getState().selectedProducts).toHaveLength(1);
+  await user.type(screen.getByLabelText("Cliente"), "Luis");
+  await user.click(await screen.findByRole("option", { name: /Luis Ejemplo/ }, { timeout: 4000 }));
+  expect(usePurchaseStore.getState()).toMatchObject(emptySale);
+});
+
+test("salir de la pantalla vacía el carrito", async () => {
+  const { user, router } = renderApp("/nueva-compra");
+  await fillSale(user);
+  expect(usePurchaseStore.getState().selectedProducts).toHaveLength(1);
+  await act(() => router.navigate("/clientes"));
+  expect(usePurchaseStore.getState()).toMatchObject(emptySale);
+});
+
+test("no muestra el historial de otro cliente", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await selectCustomer(user);
+  expect(await screen.findByText(/Compra del/)).toBeInTheDocument();
+  server.use(http.get("*/v1/customer/purchases", () => HttpResponse.error()));
+  await user.clear(screen.getByLabelText("Cliente"));
+  await user.type(screen.getByLabelText("Cliente"), "Luis");
+  await user.click(await screen.findByRole("option", { name: /Luis Ejemplo/ }, { timeout: 4000 }));
+  await expectToasts("No se pudo conectar con el servidor");
+  expect(screen.queryByText(/Compra del/)).not.toBeInTheDocument();
 });

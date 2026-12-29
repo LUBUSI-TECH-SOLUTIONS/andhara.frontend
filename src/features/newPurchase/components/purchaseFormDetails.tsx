@@ -16,7 +16,7 @@ import { usePurchaseStore } from "@/app/stores/purchaseStore"
 export const PurchaseFormDetails = () => {
   const { control, formState } = useFormContext<PurchaseFormValue>()
   const { selectedCustomer } = useCustomerStore()
-  const { setActiveTab, closeModal } = usePurchaseStore()
+  const { setActiveTab, resetSale } = usePurchaseStore()
 
   const handleNext = () => {
     setActiveTab("products")
@@ -226,7 +226,7 @@ export const PurchaseFormDetails = () => {
             variant="outline"
             type="button"
             className="mt-4"
-            onClick={closeModal}
+            onClick={resetSale}
           >
             Cancelar
           </Button>

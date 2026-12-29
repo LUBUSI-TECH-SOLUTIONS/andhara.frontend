@@ -108,14 +108,12 @@ export const createActionsSlice: StateCreator<
 
   fetchCustomerPurchases: async (document) => {
     const { setIsLoading, setError, setCustomerPurchase } = get();
+    setCustomerPurchase(null);
     setIsLoading(true);
 
     try {
       const response = await CustomerService.getCustomerPurchase(document);
       setCustomerPurchase(response.data);
-      if (response.data) {
-        toast.success("Compras del cliente obtenidas correctamente");
-      }
     } catch (error: any) {
       const message = error.message || "Failed to fetch customer purchases";
       setError(message);
