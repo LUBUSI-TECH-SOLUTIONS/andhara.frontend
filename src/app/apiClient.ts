@@ -7,6 +7,7 @@ import axios, {
    CreateAxiosDefaults,
    Cancel
 } from "axios";
+import { getApiErrorMessage } from "@/lib/apiErrorMessage";
 
 export type HttpMethod = "get" | "post" | "put" | "delete" | "patch";
 
@@ -162,7 +163,7 @@ class ApiClient {
 
       if (axios.isAxiosError(error)) {
          const data = error.response?.data as ApiErrorData;
-         const message = data?.message || error.message || "An unknown error occurred";
+         const message = getApiErrorMessage(error.response?.status, data);
 
          return new ApiError(message, {
             status: error.response?.status,

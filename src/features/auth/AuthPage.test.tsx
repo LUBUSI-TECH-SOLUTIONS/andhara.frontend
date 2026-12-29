@@ -23,6 +23,7 @@ test("con contraseña incorrecta sigue en login y no guarda token", async () => 
   const { user } = renderApp("/login", { token: null });
   await submitLogin(user, "incorrecta");
   await waitFor(() => expect(useAuthStore.getState().error).toBeTruthy());
+  expect(await screen.findByText("Correo o contraseña incorrectos")).toBeInTheDocument();
   expect(await screen.findByRole("button", { name: "Iniciar sesión" })).toBeEnabled();
   expect(localStorage.getItem("authToken")).toBeNull();
 });

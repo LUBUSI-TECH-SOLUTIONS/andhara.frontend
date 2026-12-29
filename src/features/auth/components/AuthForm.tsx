@@ -31,7 +31,7 @@ const AuthForm = () => {
     try {
       const success = await login(values.email, values.password);
       if(!success){
-        toast.error(error || "Error al iniciar sesión")
+        toast.error(useAuthStore.getState().error || "Error al iniciar sesión")
       }
       if(success && !isLoading && !error){
         navigate('/');
