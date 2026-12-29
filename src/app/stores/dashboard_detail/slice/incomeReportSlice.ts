@@ -16,20 +16,21 @@ export const createIncomeReportSlice: StateCreator<
     const { filters, isLoading } = get();
     if (isLoading) return
     set({ isLoading: true })
+    const isOutdated = () => filters !== get().filters;
 
     try {
       const params = { ...filters };
       const response = await reportsService.getGlobalReport(params);
-      if (filters !== get().filters) return;
+      if (isOutdated()) return;
       set({
         reports: response.data || null,
       })
     } catch (error: any) {
-      if (filters !== get().filters) return;
+      if (isOutdated()) return;
       console.error("Error fetching reports:", error);
     } finally {
       // Si cambiaron los filtros, la carga la cierra la consulta nueva
-      if (filters === get().filters) set({ isLoading: false })
+      if (!isOutdated()) set({ isLoading: false })
     }
   },
 })

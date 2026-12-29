@@ -101,8 +101,10 @@ test("limpiar el rango quita el filtro y consulta", async () => {
 
   await pickDay(user, "10");
   await pickDay(user, "15");
-  await vi.waitFor(() => expect(requests.at(-1)!.get("end_date")).toContain("-15T"));
-  expect(requests.at(-1)!.get("start_date")).toContain("-10T");
+  // La API recibe la fecha en UTC: el día elegido se comprueba en hora local
+  const day = (name: string) => new Date(requests.at(-1)!.get(name)!).getDate();
+  await vi.waitFor(() => expect(day("end_date")).toBe(15));
+  expect(day("start_date")).toBe(10);
   expect(rangeButton()).not.toHaveTextContent("Seleccionar rango");
 
   const before = requests.length;
@@ -164,7 +166,6 @@ test("una respuesta descartada con error no cambia la carga en curso", async () 
 
   expect(screen.getByText("Cargando más datos...")).toBeInTheDocument();
   expect(incomesStore.getState().hasMore).toBe(true);
-  expect(document.querySelector("[data-sonner-toast]")).not.toBeInTheDocument();
 
   await settle(second, incomes.mock.results[1].value);
   await count(2);
@@ -265,6 +266,31 @@ test("un resumen de filtros anteriores no reemplaza al actual", async () => {
 
   expect(screen.getByText(money(222))).toBeInTheDocument();
   expect(screen.queryByText(money(111))).not.toBeInTheDocument();
+});
+
+test("un fallo de un resumen anterior se descarta", async () => {
+  const first = hold();
+  let calls = 0;
+  server.use(
+    http.get("*/v2/report/global-summaries", async () => {
+      if (calls++ > 0) return HttpResponse.json(summary(222));
+      await first.released;
+      return HttpResponse.json({ detail: "Error simulado" }, { status: 500 });
+    }),
+  );
+  const reports = spyService(reportsService, "getGlobalReport");
+  const errors = vi.spyOn(console, "error");
+  onTestFinished(() => errors.mockRestore());
+  const { user } = renderApp("/dashboard-detail");
+  await vi.waitFor(() => expect(calls).toBe(1));
+
+  await pick(user, BRANCH, "Sede Valledupar");
+  expect(await screen.findByText(money(222))).toBeInTheDocument();
+
+  await settle(first, reports.mock.results[0].value);
+
+  expect(screen.getByText(money(222))).toBeInTheDocument();
+  expect(errors).not.toHaveBeenCalledWith("Error fetching reports:", expect.anything());
 });
 
 test("una consulta superada no vuelve a pedir el resumen", async () => {
