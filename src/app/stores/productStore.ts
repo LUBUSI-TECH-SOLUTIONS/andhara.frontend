@@ -1,4 +1,5 @@
 import { create } from "zustand"
+import { productApi } from "@/features/products/api/productApi"
 import { ProductService } from "@/features/products/services/productService"
 
 import type { Product, ProductTableFilters } from "@/features/products/types/productTypes"
@@ -82,7 +83,7 @@ export const useProductStore = create<ProductState>((set, get) => ({
   fetchProducts: async () => {
     set({ isLoading: true, error: null })
     try {
-      const products = await ProductService.getProducts()
+      const products = await productApi.list()
 
       set({
         allProducts: products,
@@ -104,7 +105,7 @@ export const useProductStore = create<ProductState>((set, get) => ({
   createProduct: async (productData) => {
     set({ isLoading: true, error: null })
     try {
-      const newProduct = await ProductService.createProduct(productData)
+      const newProduct = await productApi.create(productData)
 
       set((state) => ({
         allProducts: [...state.allProducts, newProduct],
@@ -148,7 +149,7 @@ export const useProductStore = create<ProductState>((set, get) => ({
   toggleProduct: async (product) => {
     set({ isLoading: true, error: null })
     try {
-      await ProductService.toggleProductState(product)
+      await productApi.setActive(product.id_product!, !product.product_state)
       await get().fetchProducts()
       get().closeDeleteDialog()
     } catch (error) {

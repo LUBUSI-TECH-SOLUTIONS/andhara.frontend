@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
+import { queryClient } from "@/app/queryClient";
 import { useAuthStore } from "@/app/stores/authStore";
 import { customerManagementStore } from "@/app/stores/customerManagementStore";
 import { useCustomerStore } from "@/app/stores/customers/customerStore";
@@ -64,6 +65,7 @@ afterEach(() => {
   resetDb();
   localStorage.clear();
   resetStores();
+  queryClient.clear();
 });
 
 afterAll(() => server.close());

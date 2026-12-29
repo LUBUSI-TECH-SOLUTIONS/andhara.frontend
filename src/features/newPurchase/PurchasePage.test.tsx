@@ -363,6 +363,30 @@ test("no muestra productos inactivos", async () => {
   expect(screen.queryByRole("heading", { name: "Jabón Demo" })).not.toBeInTheDocument();
 });
 
+test("si no se pueden cargar los productos, dice el motivo y permite reintentar", async () => {
+  server.use(http.get("*/v1/product/products", () => HttpResponse.error(), { once: true }));
+  const { user } = renderApp("/nueva-compra");
+  await openProducts(user);
+  expect(await screen.findByText("No se pudo conectar con el servidor")).toBeInTheDocument();
+  expect(screen.queryByText("No hay productos disponibles")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Reintentar" }));
+  expect(await screen.findByRole("heading", { name: "Crema Demo" })).toBeInTheDocument();
+  expect(screen.queryByText("No se pudo conectar con el servidor")).not.toBeInTheDocument();
+});
+
+test("volver a la pestaña Productos trae el stock actual", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await openProducts(user);
+  expect((await productRow("Crema Demo")).getByText("5")).toBeInTheDocument();
+
+  db.products[0].stock.find((s) => s.id_branch === IDS.bogota)!.quantity = 2;
+  await user.click(screen.getByRole("tab", { name: "Detalle" }));
+  await user.click(screen.getByRole("tab", { name: "Productos" }));
+
+  const crema = await productRow("Crema Demo");
+  expect(await crema.findByText("2")).toBeInTheDocument();
+});
+
 /** Cada importe aparece junto a su etiqueta. Los decimales de COP dependen de la versión de Node. */
 const expectTotals = (title: string) => {
   const section = within(screen.getByRole("heading", { name: title }).parentElement!);

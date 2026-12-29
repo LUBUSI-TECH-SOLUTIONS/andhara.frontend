@@ -28,38 +28,6 @@ export const ProductService = {
   },
 
   /**
-   * Fetches all products from the backend.
-   * @returns A promise that resolves to a list of products.
-   * @throws Error if the request fails.
-   */
-  getProducts: async (): Promise<Product[]> => {
-    const response = await apiClient.get<Product[]>("/v1/product/products")
-    return response.data
-  },
-
-  /**
-   * Fetches a single product by its ID.
-   * @param id - The ID of the product.
-   * @returns A promise that resolves to the product or null.
-   * @throws Error if the request fails.
-   */
-  getProduct: async (id: string): Promise<Product | null> => {
-    const response = await apiClient.get<Product>(`/v1/product/by-id/${id}`)
-    return response.data
-  },
-
-  /**
-   * Creates a new product.
-   * @param product - Product data excluding the ID.
-   * @returns A promise that resolves to the created product.
-   * @throws Error if the request fails.
-   */
-  createProduct: async (product: Omit<Product, "id_product">): Promise<Product> => {
-    const response = await apiClient.post<Product>("/v1/product/create-product", product)
-    return response.data
-  },
-
-  /**
    * Updates an existing product.
    * @param product - The product object including its ID.
    * @returns A promise that resolves to the updated product.
@@ -68,18 +36,6 @@ export const ProductService = {
   updateProduct: async (product: Product): Promise<Product> => {
     const response = await apiClient.put<Product>(`/v1/product/update-product/${product.id_product}`, product)
     return response.data
-  },
-
-  /**
-   * Sets a product's state to inactive.
-   * @param id - The ID of the product.
-   * @throws Error if the request fails.
-   */
-  toggleProductState: async (product: Product): Promise<void> => {
-    const newState = !product.product_state;
-    await apiClient.patch(
-      `/v1/product/toggle-product/${product.id_product}?activate=${newState}`
-    );
   },
 
   /**

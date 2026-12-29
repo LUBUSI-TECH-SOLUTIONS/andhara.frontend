@@ -1,7 +1,7 @@
 import { useFormContext } from "react-hook-form"
 import { PurchaseFormValue } from "@/features/dashboard/schema/purchaseSchema"
 import { formatCurrency } from "@/lib/format"
-import { useProductStore } from "@/app/stores/productStore"
+import { useProducts } from "@/features/products"
 import { useSaleCustomer } from "@/features/newPurchase/hooks/useSaleCustomer"
 import { getBranchStock, getSaleTotals } from "@/features/newPurchase/utils/sale"
 import { usePurchaseStore } from "@/app/stores/purchaseStore"
@@ -12,7 +12,7 @@ import { MinusCircle, PlusCircle, X } from "lucide-react"
 
 export const SelectedProdcutsCard = () => {
 
-  const { allProducts } = useProductStore()
+  const allProducts = useProducts().data ?? []
   const saleCustomer = useSaleCustomer()
   const { watch } = useFormContext<PurchaseFormValue>()
   const { addOrUpdateProduct, removeUnitFromProduct, selectedProducts, removeProductCompletely } = usePurchaseStore()
