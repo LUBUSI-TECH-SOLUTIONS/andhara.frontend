@@ -113,6 +113,7 @@ Se corrigen sobre el código actual, sin cambiar todavía la arquitectura. Si ap
 | 17 | Si falla guardar un seguimiento, se cierra el diálogo y se pierde el comentario | El diálogo sigue abierto con el comentario |
 | 18 | "Agregar venta" permite elegir un cliente inactivo, que el backend rechaza | Se deshabilita, igual que en la búsqueda. Desde la URL se muestra un aviso |
 | 19 | Si Nueva venta se abre por URL directa o se recarga, al registrar la venta la página se recarga y se pierde el aviso de éxito (encontrado en la etapa 0). Se podría registrar dos veces | Siempre se confirma la venta. Al terminar se va a una ruta fija de la app, sin depender del historial del navegador |
+| 20 | La pestaña Resumen permite crear una venta sin productos (encontrado al planear la etapa 1) | El botón se deshabilita hasta agregar uno |
 
 ### Etapa 2. Módulo modelo: Productos
 - Instalar TanStack Query y configurar su proveedor.

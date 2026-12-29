@@ -50,10 +50,9 @@ export const PurchaseFormDetails = () => {
                   <FormLabel>Duración de Compra (días)</FormLabel>
                   <FormControl>
                     <Input
-                      min={0}
+                      min={1}
                       step={1}
                       type="number"
-                      onKeyDown={(e) => e.key !== '-'}
                       placeholder="Tiempo que durará la compra"
                       {...field}
                     />
@@ -112,7 +111,6 @@ export const PurchaseFormDetails = () => {
                       min={0}
                       step={1}
                       type="number"
-                      onKeyDown={(e) => e.key !== '-'}
                       placeholder="Opcional"
                       {...field}
                     />
@@ -213,7 +211,6 @@ export const PurchaseFormDetails = () => {
                       min={0}
                       step={1}
                       type="number"
-                      onKeyDown={(e) => e.key !== '-'}
                       placeholder="Opcional"
                       {...field}
                     />
