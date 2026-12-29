@@ -7,6 +7,7 @@ import axios, {
    CreateAxiosDefaults,
    Cancel
 } from "axios";
+import { getApiErrorMessage } from "@/lib/apiErrorMessage";
 
 export type HttpMethod = "get" | "post" | "put" | "delete" | "patch";
 
@@ -162,7 +163,7 @@ class ApiClient {
 
       if (axios.isAxiosError(error)) {
          const data = error.response?.data as ApiErrorData;
-         const message = data?.message || error.message || "An unknown error occurred";
+         const message = getApiErrorMessage(error.response?.status, data);
 
          return new ApiError(message, {
             status: error.response?.status,
@@ -176,12 +177,9 @@ class ApiClient {
    }
 
    public async request<T = any>(config: ApiRequestConfig): Promise<ApiResponse<T>> {
-      try {
-         const response = await this.axiosInstance.request<T>(config);
-         return this.normalizeResponse(response);
-      } catch (error) {
-         throw error; // Error is already normalized by interceptor
-      }
+      // Los errores ya llegan normalizados por el interceptor
+      const response = await this.axiosInstance.request<T>(config);
+      return this.normalizeResponse(response);
    }
 
    public async get<T = any>(url: string, config?: Omit<ApiRequestConfig, 'headers'> & { headers?: any }): Promise<ApiResponse<T>> {

@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router-dom'
+import { createBrowserRouter, type RouteObject } from 'react-router-dom'
 
 import DashboardPage from "@/features/dashboard/DashboardPage.tsx";
 import Page404 from '@/features/notFound/NotFoundPage.tsx';
@@ -13,7 +13,7 @@ import RegisterForm from '@/features/auth/components/RegisterForm';
 import { DashboardDetailPage } from '@/features/dashboardDetail/dashboardDetailPage';
 
 
-const router = createBrowserRouter([
+export const routes: RouteObject[] = [
   {
     path: "/",
     element: <ProtectedRoute />,
@@ -27,14 +27,15 @@ const router = createBrowserRouter([
           { path: "/clientes", element: <CustomerPage /> },
           { path: "/productos", element: <ProductsPage /> },
           { path: "/usuarios", element: <RegisterForm /> },
-          { path: "/nueva-compra/:customer_document", element: <PurchasePage />},
-          { path: "/nueva-compra/", element: <PurchasePage />},
+          { path: "/nueva-compra/:customer_document?", element: <PurchasePage />},
         ]
       }
     ]
   },
   { path: "/login", element: <AuthPage /> },
   { path: "*", element: <Page404 /> },
-])
+]
+
+const router = createBrowserRouter(routes)
 
 export default router

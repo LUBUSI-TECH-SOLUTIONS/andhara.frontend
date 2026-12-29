@@ -13,25 +13,77 @@ import { useForm } from "react-hook-form"
 import { PurchaseFormValue, purchaseSchema } from "../dashboard/schema/purchaseSchema"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { PurchaseRequest } from "../dashboard/types/purchaseTypes"
-import { toast } from "sonner"
 import { Separator } from "@/components/ui/separator"
 import { formatCurrency } from "@/lib/format"
 import { formaterDate } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
-import { useEffect } from "react"
-import { useNavigate } from "react-router-dom"
+import { useEffect, useRef } from "react"
+import { useNavigate, useParams } from "react-router-dom"
+import { toast } from "sonner"
+import { CustomerService } from "@/features/customer/services/customerService"
+import type { Customer } from "@/features/customer/types/customerTypes"
+import { isSaleCustomer, useSaleCustomer } from "./hooks/useSaleCustomer"
 
 
 export const PurchasePage = () => {
-  const { activeTab, setActiveTab, selectedProducts, createPurchase, isLoading,  } = usePurchaseStore()
-  const { selectedCustomer, clearFilters, fetchCustomerPurchases, customerPurchase, clearSelectedCustomer } = useCustomerStore()
+  const { activeTab, setActiveTab, selectedProducts, createPurchase, isLoading, resetSale } = usePurchaseStore()
+  const { selectedCustomer, setSelectedCustomer, fetchCustomerPurchases, customerPurchase, isHistoryOutdated, clearSelectedCustomer } = useCustomerStore()
   const navigate = useNavigate()
+  const { customer_document: urlDocument } = useParams()
+  const saleCustomer = useSaleCustomer()
 
   useEffect(() => {
     return () => {
       clearSelectedCustomer()
     }
   }, [])
+
+  // Elección hecha en la búsqueda cuya URL aún no se actualiza
+  const pendingChoice = useRef<{ customer: Customer; from: string | undefined } | null>(null)
+
+  const chooseCustomer = (customer: Customer) => {
+    pendingChoice.current = { customer, from: urlDocument }
+    setSelectedCustomer(customer)
+    navigate(`/nueva-compra/${encodeURIComponent(customer.customer_document)}`, { replace: true })
+  }
+
+  // La URL manda: carga su cliente siempre que el seleccionado no sirva para esta venta
+  useEffect(() => {
+    const choice = pendingChoice.current
+    if (choice && choice.customer === selectedCustomer && choice.from === urlDocument) return
+    pendingChoice.current = null
+    if (!urlDocument || isSaleCustomer(selectedCustomer, urlDocument)) return
+
+    let ignore = false
+    CustomerService.findByDocument(urlDocument)
+      .then((customer) => {
+        if (ignore) return
+        if (!customer) {
+          toast.error(`No se encontró un cliente con el documento ${urlDocument}`)
+        } else if (!customer.customer_state) {
+          toast.error("El cliente está inactivo y no se le puede registrar una venta")
+        } else {
+          setSelectedCustomer(customer)
+        }
+      })
+      .catch((error) => {
+        if (!ignore) toast.error(error.message)
+      })
+    return () => {
+      ignore = true
+    }
+  }, [urlDocument, selectedCustomer])
+
+  // Cambia cada vez que se abandona la venta actual
+  const currentSale = useRef({})
+
+  // Vacía el carrito al cambiar de cliente y al salir de la pantalla
+  useEffect(() => {
+    return () => {
+      currentSale.current = {}
+      resetSale()
+    }
+  }, [saleCustomer?.customer_document])
 
   const form = useForm<PurchaseFormValue>({
     resolver: zodResolver(purchaseSchema),
@@ -47,19 +99,37 @@ export const PurchasePage = () => {
     mode: "onChange",
   })
 
-  const isSelectCustomer = selectedCustomer?.branch.id_branch ? false : true
+  // El saldo y el comentario son de cada cliente: se borran al pasar de uno a otro,
+  // no al elegir el primero
+  const lastDocument = useRef<string | undefined>(undefined)
 
   useEffect(() => {
-    if (selectedCustomer?.customer_document) {
-      fetchCustomerPurchases(selectedCustomer.customer_document)
+    const document = saleCustomer?.customer_document
+    if (!document) return
+    if (lastDocument.current && lastDocument.current !== document) {
+      form.resetField("remaining_balance")
+      form.resetField("delivery_comment")
     }
-  }, [selectedCustomer])
+    lastDocument.current = document
+  }, [saleCustomer?.customer_document, form])
+
+  const isSelectCustomer = saleCustomer?.branch.id_branch ? false : true
+
+  useEffect(() => {
+    if (saleCustomer?.customer_document) {
+      fetchCustomerPurchases(saleCustomer.customer_document)
+    }
+  }, [saleCustomer])
 
   const onSubmit = async (data: PurchaseFormValue) => {
+    // Un segundo envío no debe sacar de la pantalla mientras el primero sigue en curso
+    if (usePurchaseStore.getState().isLoading) return
+    if (!saleCustomer) return
+    const sale = currentSale.current
     try {
       const finalData: PurchaseRequest = {
-        customer_document: selectedCustomer?.customer_document || "",
-        id_branch: selectedCustomer?.branch.id_branch || "",
+        customer_document: saleCustomer.customer_document,
+        id_branch: saleCustomer.branch.id_branch,
         purchase_duration: Number(data.purchase_duration),
         payment_type: data.payment_type,
         payment_status: data.payment_status,
@@ -70,14 +140,16 @@ export const PurchasePage = () => {
         products: selectedProducts,
       }
       await createPurchase(finalData)
-      
-      clearFilters()
+      // Si la venta ya no está en pantalla, no tocar lo que se esté haciendo ahora
+      if (currentSale.current !== sale) return
+
       form.reset()
-      navigate(-1)
-      toast.success("Venta creada exitosamente")
-    } catch (error: any) {
-      const errorMessage = error.response?.data?.message || "Error al crear la venta"
-      toast.error(errorMessage || "Error al crear la venta")
+      navigate("/dashboard")
+    } catch {
+      // El aviso ya lo muestra createPurchase; el historial dice si la venta quedó registrada
+      if (currentSale.current === sale) {
+        fetchCustomerPurchases(saleCustomer.customer_document, { keepHistory: true })
+      }
     }
   }
   return (
@@ -96,7 +168,7 @@ export const PurchasePage = () => {
           <div className="flex items-center gap-2">
             <ShoppingCart className="h-5 w-5 text-slate-700" />
             <CardTitle className="text-xl font-semibold text-slate-800 dark:text-slate-200">
-              Nueva Venta {selectedCustomer ? selectedCustomer.customer_first_name + " " + selectedCustomer.customer_last_name : ""}</CardTitle>
+              Nueva Venta {saleCustomer ? saleCustomer.customer_first_name + " " + saleCustomer.customer_last_name : ""}</CardTitle>
           </div>
           <CardDescription>Crear una nueva venta con detalles de cliente y productos</CardDescription>
         </CardHeader>
@@ -111,7 +183,7 @@ export const PurchasePage = () => {
               <form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)}>
                 <ScrollArea className="overflow-auto">
                   <TabsContent value="details">
-                    <PurchaseFormDetails />
+                    <PurchaseFormDetails onSelectCustomer={chooseCustomer} />
                   </TabsContent>
                   <TabsContent value="products">
                     <PurchaseFormProducts />
@@ -123,6 +195,8 @@ export const PurchasePage = () => {
                       className="w-full mt-4"
                       disabled={
                         !form.formState.isValid
+                        || !saleCustomer
+                        || selectedProducts.length === 0
                         || isLoading
                       }>
                       {isLoading ? "Cargando..." : "Crear Venta"}
@@ -132,10 +206,15 @@ export const PurchasePage = () => {
               </form>
             </Form>
           </Tabs>
-          {selectedCustomer ? (
+          {saleCustomer ? (
             <div className="col-span-1 mx-2 border-dashed border-primary/30">
               <ScrollArea className="h-[600px] border p-4 rounded-md">
                 <div className="space-y-6">
+                  {isHistoryOutdated && (
+                    <p className="text-sm font-medium text-destructive">
+                      No se pudo actualizar el historial. Recarga la página antes de repetir la venta
+                    </p>
+                  )}
                   {customerPurchase?.purchases.map((purchase) => (
                     <Card key={purchase.id_purchase}>
                       <CardHeader className="pb-2">

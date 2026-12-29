@@ -14,7 +14,7 @@ import { toast } from 'sonner';
 
 
 const AuthForm = () => {
-  const { login, isLoading, error } = useAuthStore();
+  const { login, isLoading } = useAuthStore();
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
 
@@ -30,11 +30,10 @@ const AuthForm = () => {
   const onSubmit = async (values: z.infer<typeof formSchema>) => {
     try {
       const success = await login(values.email, values.password);
-      if(!success){
-        toast.error(error || "Error al iniciar sesión")
-      }
-      if(success && !isLoading && !error){
+      if(success){
         navigate('/');
+      } else {
+        toast.error(useAuthStore.getState().error || "Error al iniciar sesión")
       }
     } catch (error) {
       console.error("Login failed:", error);

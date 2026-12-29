@@ -8,9 +8,10 @@ import { DateRange } from "react-day-picker"
 import { Button } from "@/components/ui/button"
 import { RotateCcw } from "lucide-react"
 import { incomesStore } from "@/app/stores/dashboard_detail/dashboardDetailStore"
+import { getYearOptions } from "@/features/dashboardDetail/utils/years"
 
 export const SaleFilters = () => {
-  const { setFilters, resetFilters } = incomesStore()
+  const { filters, setFilters, resetFilters } = incomesStore()
 
   const [dateRange, setDateRange] = useState<DateRange | null>(null)
 
@@ -71,10 +72,11 @@ export const SaleFilters = () => {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todos los años</SelectItem>
-              <SelectItem value="2025">2025</SelectItem>
-              <SelectItem value="2024">2024</SelectItem>
-              <SelectItem value="2023">2023</SelectItem>
-              <SelectItem value="2022">2022</SelectItem>
+              {getYearOptions().map(year => (
+                <SelectItem key={year} value={year.toString()}>
+                  {year}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>
@@ -115,6 +117,8 @@ export const SaleFilters = () => {
                   start_date: range.from.toISOString(),
                   end_date: range.to.toISOString(),
                 })
+              } else if (!range && filters.start_date) {
+                setFilters({ start_date: undefined, end_date: undefined })
               }
             }}
           />

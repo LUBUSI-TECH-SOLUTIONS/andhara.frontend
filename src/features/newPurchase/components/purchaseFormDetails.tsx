@@ -8,15 +8,20 @@ import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { useCustomerStore } from "@/app/stores/customers/customerStore"
+import { useSaleCustomer } from "@/features/newPurchase/hooks/useSaleCustomer"
+import type { Customer } from "@/features/customer/types/customerTypes"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { usePurchaseStore } from "@/app/stores/purchaseStore"
 
-export const PurchaseFormDetails = () => {
+interface PurchaseFormDetailsProps {
+  onSelectCustomer: (customer: Customer) => void
+}
+
+export const PurchaseFormDetails = ({ onSelectCustomer }: PurchaseFormDetailsProps) => {
   const { control, formState } = useFormContext<PurchaseFormValue>()
-  const { selectedCustomer } = useCustomerStore()
-  const { setActiveTab, closeModal } = usePurchaseStore()
+  const saleCustomer = useSaleCustomer()
+  const { setActiveTab, resetSale } = usePurchaseStore()
 
   const handleNext = () => {
     setActiveTab("products")
@@ -31,7 +36,7 @@ export const PurchaseFormDetails = () => {
             Cliente
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <SearchCustomer />
+            <SearchCustomer onSelect={onSelectCustomer} />
             <div className="col-span-2 md:col-span-1">
               <Label htmlFor="customer_name" className="mb-2">Nombre del Cliente</Label>
               <Input
@@ -39,7 +44,7 @@ export const PurchaseFormDetails = () => {
                 type="text"
                 placeholder="Nombre del Cliente"
                 disabled
-                value={selectedCustomer?.customer_first_name}
+                value={saleCustomer?.customer_first_name ?? ""}
               />
             </div>
             <FormField
@@ -50,10 +55,9 @@ export const PurchaseFormDetails = () => {
                   <FormLabel>Duración de Compra (días)</FormLabel>
                   <FormControl>
                     <Input
-                      min={0}
+                      min={1}
                       step={1}
                       type="number"
-                      onKeyDown={(e) => e.key !== '-'}
                       placeholder="Tiempo que durará la compra"
                       {...field}
                     />
@@ -112,7 +116,6 @@ export const PurchaseFormDetails = () => {
                       min={0}
                       step={1}
                       type="number"
-                      onKeyDown={(e) => e.key !== '-'}
                       placeholder="Opcional"
                       {...field}
                     />
@@ -213,7 +216,6 @@ export const PurchaseFormDetails = () => {
                       min={0}
                       step={1}
                       type="number"
-                      onKeyDown={(e) => e.key !== '-'}
                       placeholder="Opcional"
                       {...field}
                     />
@@ -229,7 +231,7 @@ export const PurchaseFormDetails = () => {
             variant="outline"
             type="button"
             className="mt-4"
-            onClick={closeModal}
+            onClick={resetSale}
           >
             Cancelar
           </Button>
@@ -237,7 +239,7 @@ export const PurchaseFormDetails = () => {
             variant="default"
             className="mt-4"
             type="button"
-            disabled={!formState.isValid || !selectedCustomer?.customer_document}
+            disabled={!formState.isValid || !saleCustomer?.customer_document}
             onClick={handleNext}
           >
             Siguiente

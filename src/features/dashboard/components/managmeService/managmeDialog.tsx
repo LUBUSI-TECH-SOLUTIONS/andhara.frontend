@@ -30,11 +30,13 @@ export const ManagementDialog = () => {
     }
     try {
       await customerManagement(finalData)
-    } catch (error) {
-      console.log(error)
-    } finally {
+      // Si ya se cerró o se abrió otro seguimiento, no tocarlo
+      const { selectedService: open } = customerManagementStore.getState()
+      if (open.id_customer_service !== finalData.id_customer_service) return
       setIsCloseManagement()
       form.reset(manageDefaultValues)
+    } catch {
+      // El aviso ya lo muestra el store; el diálogo queda abierto con lo escrito
     }
   }
 
@@ -101,7 +103,7 @@ export const ManagementDialog = () => {
                 </FormItem>
               )}
             />
-            <Button type="submit">Guardar</Button>
+            <Button type="submit" disabled={form.formState.isSubmitting}>Guardar</Button>
           </form>
         </Form>
       </DialogContent>

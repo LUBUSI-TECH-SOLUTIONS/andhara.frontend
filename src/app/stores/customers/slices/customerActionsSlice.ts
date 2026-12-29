@@ -8,23 +8,20 @@ import { CustomerService } from "@/features/customer/services/customerService";
 import { toast } from "sonner";
 
 export interface CustomerActionsSlice {
-  fetchCustomers: (
-    params?: {
-      search?: string;
-      skip?: number;
-      limit?: number;
-      pageIndex?: number;
-      pageSize?: number;
-      id_branch?: string | null;
-    }) => Promise<void>;
-  fetchCustomerByDocument: (document: string) => Promise<void>;
-  fetchCustomerPurchases: (document: string) => Promise<void>;
+  /** Consulta la página actual con la búsqueda y la sede elegidas. */
+  fetchCustomers: () => Promise<void>;
+  /** `keepHistory`: recarga el historial del mismo cliente sin borrarlo ni mostrar avisos. */
+  fetchCustomerPurchases: (document: string, options?: { keepHistory?: boolean }) => Promise<void>;
   createCustomer: (data: CustomerRequest) => Promise<void>;
   updateCustomer: (data: CustomerRequest) => Promise<void>;
   toggleCustomerStatus: (document: string, status: boolean) => Promise<void>;
 
   fetchDiagnoses: () => Promise<void>;
 }
+
+// Solo cuenta la respuesta de la última consulta de la lista y del historial
+let latestCustomersRequest = 0;
+let latestPurchasesRequest = 0;
 
 export const createActionsSlice: StateCreator<
   CustomerCoreSlice &
@@ -35,93 +32,76 @@ export const createActionsSlice: StateCreator<
   [],
   [],
   CustomerActionsSlice
-> = (_, get) => ({
-  fetchCustomers: async (params) => {
-    const {
-      setIsLoading,
-      setError,
-      setAllCustomers,
-      applyFilters,
-      applyPagination,
-      setTotal,
-      search,
-      filters,
-      pageIndex,
-      pageSize,
-    } = get();
+> = (set, get) => ({
+  fetchCustomers: async () => {
+    const { setIsLoading, setError, goToPage, search, filters, pageIndex, pageSize } = get();
+    const request = ++latestCustomersRequest;
+    const id_branch = filters.branch?.id_branch ?? null;
+    // Lo que se pide, sin contar la página
+    const query = JSON.stringify([search, id_branch, pageSize]);
+    setIsLoading(true);
 
     try {
-      setIsLoading(true);
-      const data = await CustomerService.getCustomers(
-        {
-          search: params?.search || search,
-          skip: (params?.pageIndex || pageIndex) * (params?.pageSize || pageSize),
-          limit: params?.pageSize || pageSize,
-          id_branch:
-            params?.id_branch !== undefined
-              ? params.id_branch
-              : filters.branch?.id_branch ?? null,
-        }
-      );
-      setAllCustomers(data.data || []);
-      applyFilters();
-      applyPagination();
-      setTotal(data.data.length);
-      if (data.data.length > 0) {
-        // Optional: toast.success("Clientes obtenidos correctamente"); 
-        // Usually we don't toast on fetch success unless it's a manual refresh
+      // Se pide uno de más: si llega, hay otra página
+      const response = await CustomerService.getCustomers({
+        search,
+        skip: pageIndex * pageSize,
+        limit: pageSize + 1,
+        id_branch,
+      });
+      if (request !== latestCustomersRequest) return;
+      const customers = response.data || [];
+      if (customers.length === 0 && pageIndex > 0) {
+        await goToPage(pageIndex - 1);
+        return;
       }
+      set({
+        displayedCustomers: customers.slice(0, pageSize),
+        hasNextPage: customers.length > pageSize,
+        shownPage: { query, pageIndex },
+      });
     } catch (error: any) {
+      if (request !== latestCustomersRequest) return;
       const message = error.message || "Failed to fetch customers";
       setError(message);
       toast.error(message);
-    } finally {
-      setIsLoading(false);
-    }
-  },
-
-  fetchCustomerByDocument: async (document) => {
-    const { setIsLoading, setError, setSelectedCustomer } = get();
-
-    try {
-      setIsLoading(true);
-      const customers = await CustomerService.getCustomers({
-        search: document,
-        skip: 0,
-        limit: 1,
-      });
-      if (customers.data && customers.data.length > 0) {
-        const foundCustomer = customers.data.find(c => c.customer_document === document);
-        if (foundCustomer) {
-          setSelectedCustomer(foundCustomer);
-        }
+      const { shownPage } = get();
+      if (shownPage?.query === query) {
+        // Las filas siguen sirviendo: se vuelve a la página a la que pertenecen
+        set({ pageIndex: shownPage.pageIndex });
+      } else {
+        set({ pageIndex: 0, displayedCustomers: [], hasNextPage: false, shownPage: null });
       }
-      setError(null);
-    } catch (error: any) {
-      const message = error.message || "Failed to fetch customer";
-      setError(message);
-      toast.error(message);
     } finally {
-      setIsLoading(false);
+      if (request === latestCustomersRequest) setIsLoading(false);
     }
   },
 
-  fetchCustomerPurchases: async (document) => {
+  fetchCustomerPurchases: async (document, { keepHistory = false } = {}) => {
     const { setIsLoading, setError, setCustomerPurchase } = get();
+    const request = ++latestPurchasesRequest;
+    if (!keepHistory) {
+      setCustomerPurchase(null);
+      set({ isHistoryOutdated: false });
+    }
     setIsLoading(true);
 
     try {
       const response = await CustomerService.getCustomerPurchase(document);
+      if (request !== latestPurchasesRequest) return;
       setCustomerPurchase(response.data);
-      if (response.data) {
-        toast.success("Compras del cliente obtenidas correctamente");
-      }
+      set({ isHistoryOutdated: false });
     } catch (error: any) {
+      if (request !== latestPurchasesRequest) return;
       const message = error.message || "Failed to fetch customer purchases";
       setError(message);
-      toast.error(message);
+      if (keepHistory) {
+        set({ isHistoryOutdated: true });
+      } else {
+        toast.error(message);
+      }
     } finally {
-      setIsLoading(false);
+      if (request === latestPurchasesRequest) setIsLoading(false);
     }
   },
 
@@ -130,8 +110,7 @@ export const createActionsSlice: StateCreator<
       fetchCustomers,
       closeNewDialog,
       setError,
-      setIsLoading,
-      applyFilters
+      setIsLoading
     } = get()
 
     try {
@@ -144,11 +123,11 @@ export const createActionsSlice: StateCreator<
       const message = error.message || "Failed to create customer";
       setError(message);
       toast.error(message);
+      throw error;
     } finally {
       setIsLoading(false);
-      applyFilters();
-      await fetchCustomers();
     }
+    await fetchCustomers();
   },
 
   updateCustomer: async (data) => {
@@ -157,63 +136,63 @@ export const createActionsSlice: StateCreator<
       closeEditDialog,
       setError,
       setIsLoading,
-      applyFilters
+      selectedCustomer: edited
     } = get()
 
     try {
       setIsLoading(true);
       await CustomerService.updateCustomer(data);
       setError(null);
-      closeEditDialog();
+      // Si ya se seleccionó otra cosa, como el cliente de una venta, no tocarla
+      if (get().selectedCustomer === edited) closeEditDialog();
       toast.success("Cliente actualizado correctamente");
     } catch (error: any) {
       const message = error.message || "Failed to update customer";
       setError(message);
       toast.error(message);
+      throw error;
     } finally {
       setIsLoading(false);
-      applyFilters();
-      await fetchCustomers();
     }
+    await fetchCustomers();
   },
 
   toggleCustomerStatus: async (document, status) => {
     const {
       fetchCustomers,
       setError,
-      setIsLoading,
-      applyFilters
+      setIsLoading
     } = get();
 
     try {
       setIsLoading(true);
       await CustomerService.toggleCustomer(document, status);
       setError(null);
-      toast.success("Estado del cliente cambiado correctamente");
+      toast.success(`Cliente ${status ? "activado" : "desactivado"} correctamente`);
     } catch (error: any) {
       const message = error.message || "Failed to toggle customer status";
       setError(message);
       toast.error(message);
+      throw error;
     } finally {
       setIsLoading(false);
-      applyFilters();
-      await fetchCustomers();
     }
+    await fetchCustomers();
   },
 
   fetchDiagnoses: async () => {
-    const { setIsLoading, setError, setDiagnosis } = get();
+    const { setError, setDiagnosis, isLoadingDiagnoses } = get();
+    if (isLoadingDiagnoses) return;
+    set({ isLoadingDiagnoses: true });
     try {
-      setIsLoading(true);
       const response = await CustomerService.getCustomerDiagnostics();
       setDiagnosis(response.data || []);
     } catch (error: any) {
       const message = error.message || "Failed to fetch diagnoses";
       setError(message);
       toast.error(message);
-    }
-    finally {
-      setIsLoading(false);
+    } finally {
+      set({ isLoadingDiagnoses: false });
     }
   }
 })

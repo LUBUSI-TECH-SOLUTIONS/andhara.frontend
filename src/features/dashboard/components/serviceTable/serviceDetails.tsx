@@ -25,27 +25,15 @@ import {
   SquareUser,
   Wallet,
 } from "lucide-react";
-import { useCustomerStore } from "@/app/stores/customers/customerStore";
 import { useNavigate } from "react-router-dom";
 
 export const ServiceDetails = () => {
   const { selectedService, setIsOpenManagement } = customerManagementStore();
-  const {fetchCustomerByDocument} = useCustomerStore()
   const navigate = useNavigate()
 
   const isExpiring = selectedService.purchase.days_remaining < 10;
   const borderColor = isExpiring ? "border-destructive" : "border-primary";
   const backgroundColor = isExpiring ? "bg-destructive" : "bg-primary";
-
-  const handleNewPurchaseWithCustomer = async () => {
-    try{
-      await fetchCustomerByDocument(selectedService.customer.customer_document);
-      navigate(`/nueva-compra/${selectedService.customer.customer_document}`);
-    }catch (error) {
-      console.error("Error al crear una nueva compra con el cliente:", error);
-      // Aquí podrías mostrar un mensaje de error al usuario si es necesario
-    }
-  }
 
   return (
     <section className="grid grid-cols-1 lg:grid-cols-4 xl:grid-cols-8 gap-5 w-full overflow-y-auto p-2">
@@ -77,14 +65,15 @@ export const ServiceDetails = () => {
         </address>
 
         <div className="flex justify-end items-end py-4 gap-2">
-          <Button onClick={() => setIsOpenManagement()} className="rounded-full" variant="outline" size="icon">
+          <Button onClick={() => setIsOpenManagement()} className="rounded-full" variant="outline" size="icon" aria-label="Gestionar seguimiento">
             <MessageCircle />
           </Button>
           <Button 
-            onClick={handleNewPurchaseWithCustomer}
+            onClick={() => navigate(`/nueva-compra/${encodeURIComponent(selectedService.customer.customer_document)}`)}
             className="rounded-full" 
             variant="default" 
-            size="icon">
+            size="icon"
+            aria-label="Agregar venta">
             <ShoppingCart />
           </Button>
         </div>

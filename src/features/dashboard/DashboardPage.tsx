@@ -1,6 +1,5 @@
 import { useCustomerStore } from "@/app/stores/customers/customerStore";
 import { customerManagementStore } from "@/app/stores/customerManagementStore";
-import { CustomerDialog } from "@/features/customer/components/customerDialog";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -47,7 +46,6 @@ const DashboardPage = () => {
             <Plus className="mr-2 h-4 w-4" />
             Nuevo cliente
           </Button>
-          <CustomerDialog />
         </div>
         <ServiceTable />
         {

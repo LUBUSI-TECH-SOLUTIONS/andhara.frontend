@@ -1,6 +1,5 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
-import { Customer } from "@/features/customer/types/customerTypes";
 
 /**
  * Combines class names using `clsx` and merges Tailwind CSS classes intelligently using `tailwind-merge`.
@@ -63,29 +62,6 @@ export const formaterDate = (inputDate?: string | Date): string => {
  */
 export const getValueByPath = (obj: any, path: string): any => {
   return path.split('.').reduce((acc, part) => acc?.[part], obj);
-}
-
-/**
- * Sorts an array of customers by their most recent purchase date (descending).
- *
- * @param {Customer[]} customers - Array of customer objects.
- * @returns {Customer[]} - New sorted array from most recent to oldest purchase.
- */
-export function sortCustomersByLastPurchase(customers: Customer[]): Customer[] {
-  return [...customers].sort((a, b) => {
-    const dateA = a.last_purchase?.purchase_date
-      ? new Date(a.last_purchase.purchase_date)
-      : null;
-    const dateB = b.last_purchase?.purchase_date
-      ? new Date(b.last_purchase.purchase_date)
-      : null;
-
-    if (!dateA && !dateB) return 0;
-    if (!dateA) return 1;
-    if (!dateB) return -1;
-
-    return dateB.getTime() - dateA.getTime();
-  });
 }
 
 /**

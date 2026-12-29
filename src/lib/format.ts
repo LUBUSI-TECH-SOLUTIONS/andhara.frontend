@@ -5,8 +5,8 @@
  * @returns {string} The formatted currency string in "es-CO" locale.
  *
  * @example
- * formatCurrency(1500); // "$ 1.500,00"
- * formatCurrency(null); // "$ 0,00"
+ * formatCurrency(1500); // "$ 1.500,00"
+ * formatCurrency(null); // "$ 0,00"
  */
 export const formatCurrency = (value: number | null) => {
    return new Intl.NumberFormat("es-CO", {

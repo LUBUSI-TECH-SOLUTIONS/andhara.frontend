@@ -1,52 +1,49 @@
 import { create } from "zustand";
 import { purchaseService } from "@/features/dashboard/service/purchaseService";
 import { ProductSelected, PurchaseRequest } from "@/features/dashboard/types/purchaseTypes";
-import { customerManagementStore } from "./customerManagementStore";
 import { toast } from "sonner";
 
 interface saleSate {
-  isOpen: boolean;
   activeTab: string;
   selectedProducts: ProductSelected[];
   isLoading: boolean;
 
-  createPurchase: (data: PurchaseRequest) => void;
+  createPurchase: (data: PurchaseRequest) => Promise<void>;
 
-  addOrUpdateProduct: (productId: string) => void;
+  addOrUpdateProduct: (productId: string, maxStock: number) => void;
   removeUnitFromProduct: (productId: string) => void;
   removeProductCompletely: (productId: string) => void;
 
   setActiveTab: (activeTab: string) => void;
-  setIsOpenModal: (isOpen: boolean) => void;
-  closeModal: () => void;
+  resetSale: () => void;
 }
 
-export const usePurchaseStore = create<saleSate>((set) => ({
-  isOpen: false,
+export const usePurchaseStore = create<saleSate>((set, get) => ({
   activeTab: "details",
   selectedProducts: [],
   isLoading: false,
 
   createPurchase: async (data: PurchaseRequest) => {
+    if (get().isLoading) return;
     set({ isLoading: true });
     try {
-      const response = await purchaseService.createPurchase(data);
-      // Después de crear la venta exitosamente, actualizar la lista de customer management
-      await customerManagementStore.getState().fetchCustomerManagementList();
+      await purchaseService.createPurchase(data);
+      // El carrito puede ser ya el de otra venta. Se compara la referencia:
+      // `data.products` debe ser el mismo array del carrito, no una copia
+      if (get().selectedProducts === data.products) get().resetSale();
       toast.success("Venta creada correctamente");
-      return response;
     } catch (error: any) {
-      const errorMessage = error.message || "Error al crear la venta";
-      toast.error(errorMessage);
-      throw new Error(errorMessage);
+      toast.error(error.message, { description: "Revisa el historial del cliente antes de repetir la venta" });
+      throw error;
     } finally {
       set({ isLoading: false });
     }
   },
 
-  addOrUpdateProduct: (productId: string) =>
+  addOrUpdateProduct: (productId: string, maxStock: number) =>
     set((state) => {
       const existingProduct = state.selectedProducts?.find(p => p.id_product === productId);
+      if ((existingProduct?.unit_quantity ?? 0) >= maxStock) return {}
       if (existingProduct) {
         return {
           selectedProducts: state.selectedProducts?.map(p =>
@@ -98,7 +95,6 @@ export const usePurchaseStore = create<saleSate>((set) => ({
     })),
 
 
-  setIsOpenModal: (isOpen: boolean) => set({ isOpen }),
   setActiveTab: (activeTab: string) => set({ activeTab }),
-  closeModal: () => set({ isOpen: false, activeTab: "details" }),
+  resetSale: () => set({ selectedProducts: [], activeTab: "details" }),
 }))

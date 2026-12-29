@@ -1,6 +1,5 @@
 import { Row } from "@tanstack/react-table";
 import { formaterDate } from "@/lib/utils";
-import { toast } from "sonner";
 import { Customer } from "@/features/customer/types/customerTypes";
 import { useCustomerStore } from "@/app/stores/customers/customerStore";
 import { Button } from "@/components/ui/button"
@@ -16,33 +15,20 @@ export const CustomerActions = ({row}: CustomerActionsProps) => {
   const customer = row.original
   const {
     openEditDialog, 
-    toggleCustomerStatus, 
-    setSelectedCustomer 
+    toggleCustomerStatus
   } = useCustomerStore()
   const navigate = useNavigate()
   const newStatus = !customer.customer_state;
   const handleToggleCustomerState = async (document: string) => {
     try {
       await toggleCustomerStatus(document, newStatus)
-      toast.success(`Cliente ${customer.customer_state ? "desactivado" : "activado"} correctamente`)
-    }catch (error) {
-      console.error("Error toggling customer state:", error)
-      toast.error("Error al cambiar el estado del cliente")
-    }
-  }
-
-  const handleNewPurchaseWithCustomer = async () => {
-    try {
-      setSelectedCustomer(customer)
-      navigate(`/nueva-compra/${customer.customer_document}`)
-    } catch (error) {
-      console.error("Error opening purchase modal:", error)
-      toast.error("Error al abrir el modal de compra")
+    } catch {
+      // El aviso ya lo muestra el store
     }
   }
 
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="h-8 w-8 p-0">
           <span className="sr-only">Abrir menú</span>
@@ -55,7 +41,9 @@ export const CustomerActions = ({row}: CustomerActionsProps) => {
           <Edit className="mr-2 h-4 w-4" />
           Editar
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => handleNewPurchaseWithCustomer()}>
+        <DropdownMenuItem
+          disabled={!customer.customer_state}
+          onClick={() => navigate(`/nueva-compra/${encodeURIComponent(customer.customer_document)}`)}>
           <ShoppingCart className="mr-2 h-4 w-4" />
           Agregar venta
         </DropdownMenuItem>

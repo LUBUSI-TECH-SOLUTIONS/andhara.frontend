@@ -4,17 +4,13 @@ import { useEffect, useMemo, useState } from "react"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { getColumns } from "@/features/customer/components/columns"
 import { Skeleton } from "@/components/ui/skeleton"
-import { sortCustomersByLastPurchase } from "@/lib/utils"
 import { usePurchaseStore } from "@/app/stores/purchaseStore"
 
 export const CostumerTable = () => {
   const {
     fetchCustomers,
     displayedCustomers,
-    isLoading,
-    pageSize,
-    sort,
-    setSort
+    isLoading
   } = useCustomerStore()
 
   const {
@@ -28,27 +24,10 @@ export const CostumerTable = () => {
     fetchCustomers()
   }, [fetchCustomers, createPurchase])
 
-  const handleSort = (field: string) => {
-    if (!sort || sort.field !== field) {
-      setSort({ field, direction: "asc" });
-    } else if (sort.direction === "asc") {
-      setSort({ field, direction: "desc" });
-    } else {
-      setSort(undefined);
-    }
-  };
-
-  const columns = useMemo(
-    () => getColumns({ onSort: handleSort, sort, isLoading }),
-    [sort, isLoading, handleSort]
-  )
-
-  const sortedCustomers = useMemo(() => {
-    return sortCustomersByLastPurchase(displayedCustomers);
-  }, [displayedCustomers]);
+  const columns = useMemo(() => getColumns(), [])
 
   const table = useReactTable({
-    data: sortedCustomers,
+    data: displayedCustomers,
     columns,
     onColumnFiltersChange: setColumnFilters,
     getCoreRowModel: getCoreRowModel(),
@@ -56,9 +35,6 @@ export const CostumerTable = () => {
       columnFilters,
       rowSelection,
     },
-    manualPagination: false,
-    manualSorting: false,
-    pageCount: Math.ceil(sortedCustomers.length / pageSize),
   })
 
   return (

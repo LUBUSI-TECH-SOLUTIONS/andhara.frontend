@@ -32,8 +32,10 @@ export const createIncomeFilterSlice: StateCreator<
         hasMore: true,
         totalRecords: 0,
       }))
+      const { filters } = get();
       await get().fetchIncomes({ reset: true });
-      await get().fetchReports();
+      // Con filtros más nuevos, el resumen lo pide su propio cambio
+      if (filters === get().filters) await get().fetchReports();
     }
   },
 
@@ -52,7 +54,8 @@ export const createIncomeFilterSlice: StateCreator<
       hasMore: true,
       totalRecords: 0,
     }))
+    const { filters } = get();
     await get().fetchIncomes({ reset: true });
-    await get().fetchReports();
+    if (filters === get().filters) await get().fetchReports();
   }
 })

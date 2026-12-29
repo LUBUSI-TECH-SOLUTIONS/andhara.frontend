@@ -20,6 +20,12 @@ export const CustomerService = {
     });
   },
 
+  /** El cliente con ese documento exacto; la búsqueda también devuelve coincidencias parciales. */
+  findByDocument: async (document: string): Promise<Customer | null> => {
+    const { data } = await CustomerService.getCustomers({ search: document, skip: 0, limit: 100 });
+    return data.find((customer) => customer.customer_document === document) ?? null;
+  },
+
   getCustomerPurchase: async (
     document: string | null
   ): Promise<ApiResponse<CustomerPurchase>> => {
