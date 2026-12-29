@@ -61,21 +61,23 @@ export const customerManagementStore = create<CustomerManagementStore>((set, get
   },
 
   customerManagement: async (data: CustomerManagement) => {
-    set({ isLoading: true, error: null });
+    // `error` es el de la lista: un guardado fallido solo se avisa con el toast
+    set({ isLoading: true });
     try {
       const response = await customerManagementService.CustomerManagement(data);
       if (!response || !response.data) {
         throw new Error("La operación de gestión de clientes falló o no devolvió datos.");
       }
-      await get().fetchCustomerManagementList();
       toast.success("Gestión de cliente actualizada correctamente");
     } catch (error: any) {
       const errorMessage = error instanceof Error ? error.message : "Error desconocido durante la gestión de clientes.";
-      set({ error: errorMessage });
       toast.error(errorMessage);
+      throw error;
     } finally {
       set({ isLoading: false });
     }
+    // Es una consulta aparte: si falla, avisa por su cuenta y lo guardado sigue en pie
+    await get().fetchCustomerManagementList();
   },
 
   clearSelectedService: () => {

@@ -1,6 +1,5 @@
 import { Row } from "@tanstack/react-table";
 import { formaterDate } from "@/lib/utils";
-import { toast } from "sonner";
 import { Customer } from "@/features/customer/types/customerTypes";
 import { useCustomerStore } from "@/app/stores/customers/customerStore";
 import { Button } from "@/components/ui/button"
@@ -23,10 +22,8 @@ export const CustomerActions = ({row}: CustomerActionsProps) => {
   const handleToggleCustomerState = async (document: string) => {
     try {
       await toggleCustomerStatus(document, newStatus)
-      toast.success(`Cliente ${customer.customer_state ? "desactivado" : "activado"} correctamente`)
-    }catch (error) {
-      console.error("Error toggling customer state:", error)
-      toast.error("Error al cambiar el estado del cliente")
+    } catch {
+      // El aviso ya lo muestra el store
     }
   }
 

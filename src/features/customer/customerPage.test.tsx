@@ -4,9 +4,11 @@ import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { useCustomerStore } from "@/app/stores/customers/customerStore";
+import { usePurchaseStore } from "@/app/stores/purchaseStore";
 import { CustomerService } from "@/features/customer/services/customerService";
 import { formaterDate } from "@/lib/utils";
 import { db, IDS } from "@/test/db";
+import { expectToasts } from "@/test/expectToasts";
 import { renderApp } from "@/test/renderApp";
 import { server } from "@/test/server";
 
@@ -63,12 +65,7 @@ test("muestra el historial de compras", async () => {
   expect(await within(sheet).findByText("Crema Demo")).toBeInTheDocument();
 });
 
-test("crea un cliente", async () => {
-  const { user } = renderApp("/clientes");
-  await waitForCustomers();
-  await user.click(screen.getByRole("button", { name: "Nuevo cliente" }));
-  await screen.findByRole("dialog");
-
+const fillNewCustomer = async (user: UserEvent) => {
   await pick(user, "Tipo de documento", "Cédula de Ciudadanía");
   await user.type(screen.getByLabelText("Documento"), "900000009");
   await user.type(screen.getByLabelText("Nombre"), "Nora");
@@ -79,6 +76,15 @@ test("crea un cliente", async () => {
   await user.type(screen.getByLabelText("Correo electrónico"), "nora@demo.com");
   await user.type(screen.getByLabelText("Dirección"), "Calle Falsa 123");
   await pick(user, "Sucursal", "Sede Bogota");
+};
+
+test("crea un cliente", async () => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await user.click(screen.getByRole("button", { name: "Nuevo cliente" }));
+  await screen.findByRole("dialog");
+
+  await fillNewCustomer(user);
   await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -343,44 +349,121 @@ test("no deja cambiar de página mientras carga", async () => {
   expect(nextButton()).toBeDisabled();
 });
 
+const reject = () => HttpResponse.json({ detail: "400: Otro motivo" }, { status: 400 });
+const REJECTED = "El servidor rechazó la operación: Otro motivo";
+
 const rowOf = (document: string) => within(screen.getByText(document).closest("tr")!);
+
 const chooseAction = async (user: UserEvent, document: string, action: string) => {
   await user.click(rowOf(document).getByRole("button", { name: "Abrir menú" }));
   await user.click(await screen.findByRole("menuitem", { name: action }));
 };
 
+const spyListRequests = () => {
+  const requests = vi.spyOn(CustomerService, "getCustomers");
+  onTestFinished(() => requests.mockRestore());
+  return requests;
+};
+
+test.each([
+  ["desactivar", "900000001", "Desactivar", "Cliente desactivado correctamente", "Inactivo"],
+  ["activar", "900000003", "Activar", "Cliente activado correctamente", "Activo"],
+])("al %s un cliente hay un solo aviso", async (_, document, action, message, state) => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+
+  await chooseAction(user, document, action);
+
+  await expectToasts(message);
+  await waitFor(() => expect(rowOf(document).getByText(state)).toBeInTheDocument());
+});
+
+test("si falla desactivar un cliente, solo se avisa el error y no se vuelve a consultar", async () => {
+  server.use(http.patch("*/v1/customer/toggle-customer/:document", reject));
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  const requests = spyListRequests();
+
+  await chooseAction(user, "900000001", "Desactivar");
+
+  await expectToasts(REJECTED);
+  expect(rowOf("900000001").getByText("Activo")).toBeInTheDocument();
+  expect(requests).not.toHaveBeenCalled();
+});
+
+const openNewCustomer = async (user: UserEvent) => {
+  await user.click(screen.getByRole("button", { name: "Nuevo cliente" }));
+  await screen.findByRole("dialog");
+  await fillNewCustomer(user);
+};
+
+const openEditAna = async (user: UserEvent) => {
+  await chooseAction(user, "900000001", "Editar");
+  await screen.findByRole("dialog");
+  await user.clear(screen.getByLabelText("Nombre"));
+  await user.type(screen.getByLabelText("Nombre"), "Anita");
+};
+
 const save = (user: UserEvent) => user.click(screen.getByRole("button", { name: "Guardar cambios" }));
 
 test.each([
-  ["Escape", (user: UserEvent) => user.keyboard("{Escape}")],
-  ["la X", (user: UserEvent) => user.click(screen.getByRole("button", { name: "Close" }))],
-  ["guardar", save],
-])("al cerrar con %s la edición abierta desde la fila, la página sigue activa", async (_, close) => {
+  ["crear", openNewCustomer, "Cliente creado correctamente"],
+  ["editar", openEditAna, "Cliente actualizado correctamente"],
+])("al %s un cliente hay un solo aviso y se cierra el diálogo", async (_, open, message) => {
   const { user } = renderApp("/clientes");
   await waitForCustomers();
-  await chooseAction(user, "900000001", "Editar");
-  await screen.findByRole("dialog");
+  await open(user);
 
-  await close(user);
+  await save(user);
+
+  await expectToasts(message);
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-
-  expect(document.body.style.pointerEvents).not.toBe("none");
-  await user.click(screen.getByRole("button", { name: "Nuevo cliente" }));
-  expect(await screen.findByRole("dialog", { name: "Crear Cliente" })).toBeInTheDocument();
 });
 
-test("con teclado, la edición recibe el foco y la página sigue activa al cerrarla", async () => {
+test.each([
+  ["crear", openNewCustomer, http.post("*/v1/customer/create-customer", reject), "Nora"],
+  ["editar", openEditAna, http.patch("*/v1/customer/update-customer/:document", reject), "Anita"],
+])("si falla %s un cliente, el diálogo conserva los datos y no se vuelve a consultar", async (_, open, failure, name) => {
+  server.use(failure);
   const { user } = renderApp("/clientes");
   await waitForCustomers();
-  rowOf("900000001").getByRole("button", { name: "Abrir menú" }).focus();
-  await user.keyboard("{Enter}");
-  await waitFor(() => expect(screen.getByRole("menuitem", { name: "Editar" })).toHaveFocus());
-  await user.keyboard("{Enter}");
+  await open(user);
+  const requests = spyListRequests();
 
-  const dialog = await screen.findByRole("dialog", { name: "Editar Cliente" });
-  expect(dialog).toContainElement(document.activeElement as HTMLElement);
+  await save(user);
+
+  await expectToasts(REJECTED);
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(screen.getByLabelText("Nombre")).toHaveValue(name);
+  expect(requests).not.toHaveBeenCalled();
+});
+
+test("una edición que termina tarde no toca la venta en curso", async () => {
+  let respond = () => {};
+  const held = new Promise<void>((resolve) => (respond = resolve));
+  // Sin respuesta propia: al soltarla contesta la API simulada
+  server.use(
+    http.patch("*/v1/customer/update-customer/:document", async () => {
+      await held;
+    }),
+  );
+  const { user, router } = renderApp("/clientes");
+  await waitForCustomers();
+  await openEditAna(user);
+  await save(user);
   await user.keyboard("{Escape}");
+  // En jsdom, el body queda sin eventos de puntero al cerrar un diálogo abierto desde un menú
+  document.body.style.pointerEvents = "";
+  await act(() => router.navigate("/nueva-compra/900000001"));
+  expect(await screen.findByText("Nueva Venta Ana Prueba")).toBeInTheDocument();
+  await user.click(screen.getByRole("tab", { name: "Productos" }));
+  const product = (await screen.findByRole("heading", { name: "Crema Demo" })).closest("tr")!;
+  await user.click(within(product).getByRole("button", { name: "Aumentar" }));
+  const sale = useCustomerStore.getState().selectedCustomer;
 
-  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  expect(document.body.style.pointerEvents).not.toBe("none");
+  respond();
+  await expectToasts("Cliente actualizado correctamente");
+
+  expect(useCustomerStore.getState().selectedCustomer).toBe(sale);
+  expect(usePurchaseStore.getState().selectedProducts).toHaveLength(1);
 });

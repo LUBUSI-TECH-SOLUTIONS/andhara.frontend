@@ -30,11 +30,10 @@ export const ManagementDialog = () => {
     }
     try {
       await customerManagement(finalData)
-    } catch (error) {
-      console.log(error)
-    } finally {
       setIsCloseManagement()
       form.reset(manageDefaultValues)
+    } catch {
+      // El aviso ya lo muestra el store; el diálogo queda abierto con lo escrito
     }
   }
 
@@ -101,7 +100,7 @@ export const ManagementDialog = () => {
                 </FormItem>
               )}
             />
-            <Button type="submit">Guardar</Button>
+            <Button type="submit" disabled={form.formState.isSubmitting}>Guardar</Button>
           </form>
         </Form>
       </DialogContent>

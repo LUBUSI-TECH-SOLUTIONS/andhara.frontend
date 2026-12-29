@@ -4,7 +4,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { useRegisterStore } from "@/app/stores/registerStore";
-import { toast } from "sonner"
 import { roles } from "@/features/auth/types/userTypes";
 
 import UserTable from "@/features/auth/components/UserTable";
@@ -36,22 +35,12 @@ const RegisterForm = () => {
     },
   })
 
-  const onSubmit = (values: z.infer<typeof registerSchema>) => {
-    const finalValues = {
-      email: values.email,
-      password: values.password,
-      role: values.role,
-    }
+  const onSubmit = async (values: z.infer<typeof registerSchema>) => {
     try {
-      register(finalValues.email, finalValues.password, finalValues.role)
+      await register(values.email, values.password, values.role)
       form.reset()
-      toast.success(`El usuario ${values.email} se registro correctamente`)
-    } catch (error) {
-      console.error("Register failed:", error);
-      toast.error(
-        "Register failed. Please check your credentials and try again.", {
-      }
-      )
+    } catch {
+      // El aviso ya lo muestra el store; el formulario conserva lo escrito
     }
   }
 

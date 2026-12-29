@@ -141,8 +141,8 @@ export const CustomerDialog = () => {
           id_branch: data.id_branch,
         })
       }
-    } catch (error) {
-      console.error("Error updating customer:", error)
+    } catch {
+      // El aviso ya lo muestra el store; el diálogo queda abierto con lo escrito
     }
   }
 

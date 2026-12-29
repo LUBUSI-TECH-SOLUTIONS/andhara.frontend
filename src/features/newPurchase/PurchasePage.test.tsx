@@ -6,6 +6,7 @@ import { useCustomerStore } from "@/app/stores/customers/customerStore";
 import { usePurchaseStore } from "@/app/stores/purchaseStore";
 import { CustomerService } from "@/features/customer/services/customerService";
 import { db, IDS } from "@/test/db";
+import { expectToasts } from "@/test/expectToasts";
 import { renderApp } from "@/test/renderApp";
 import { server } from "@/test/server";
 
@@ -41,12 +42,6 @@ const fillSale = async (user: UserEvent): Promise<void> => {
   await user.click(crema.getByRole("button", { name: "Aumentar" }));
   await user.click(crema.getByRole("button", { name: "Aumentar" }));
   await goNext(user);
-};
-
-/** El texto está visible y es el único aviso. */
-const expectToasts = async (text: string) => {
-  expect(await screen.findByText(text)).toBeInTheDocument();
-  expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(1);
 };
 
 const emptySale = { selectedProducts: [], activeTab: "details" };
