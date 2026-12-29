@@ -8,15 +8,8 @@ import { CustomerService } from "@/features/customer/services/customerService";
 import { toast } from "sonner";
 
 export interface CustomerActionsSlice {
-  fetchCustomers: (
-    params?: {
-      search?: string;
-      skip?: number;
-      limit?: number;
-      pageIndex?: number;
-      pageSize?: number;
-      id_branch?: string | null;
-    }) => Promise<void>;
+  /** Consulta la página actual con la búsqueda y la sede elegidas. */
+  fetchCustomers: () => Promise<void>;
   /** `keepHistory`: recarga el historial del mismo cliente sin borrarlo ni mostrar avisos. */
   fetchCustomerPurchases: (document: string, options?: { keepHistory?: boolean }) => Promise<void>;
   createCustomer: (data: CustomerRequest) => Promise<void>;
@@ -26,7 +19,8 @@ export interface CustomerActionsSlice {
   fetchDiagnoses: () => Promise<void>;
 }
 
-// Solo cuenta la respuesta de la última consulta de historial
+// Solo cuenta la respuesta de la última consulta de la lista y del historial
+let latestCustomersRequest = 0;
 let latestPurchasesRequest = 0;
 
 export const createActionsSlice: StateCreator<
@@ -39,47 +33,47 @@ export const createActionsSlice: StateCreator<
   [],
   CustomerActionsSlice
 > = (set, get) => ({
-  fetchCustomers: async (params) => {
-    const {
-      setIsLoading,
-      setError,
-      setAllCustomers,
-      applyFilters,
-      applyPagination,
-      setTotal,
-      search,
-      filters,
-      pageIndex,
-      pageSize,
-    } = get();
+  fetchCustomers: async () => {
+    const { setIsLoading, setError, goToPage, search, filters, pageIndex, pageSize } = get();
+    const request = ++latestCustomersRequest;
+    const id_branch = filters.branch?.id_branch ?? null;
+    // Lo que se pide, sin contar la página
+    const query = JSON.stringify([search, id_branch, pageSize]);
+    setIsLoading(true);
 
     try {
-      setIsLoading(true);
-      const data = await CustomerService.getCustomers(
-        {
-          search: params?.search || search,
-          skip: (params?.pageIndex || pageIndex) * (params?.pageSize || pageSize),
-          limit: params?.pageSize || pageSize,
-          id_branch:
-            params?.id_branch !== undefined
-              ? params.id_branch
-              : filters.branch?.id_branch ?? null,
-        }
-      );
-      setAllCustomers(data.data || []);
-      applyFilters();
-      applyPagination();
-      setTotal(data.data.length);
-      if (data.data.length > 0) {
-        // Optional: toast.success("Clientes obtenidos correctamente"); 
-        // Usually we don't toast on fetch success unless it's a manual refresh
+      // Se pide uno de más: si llega, hay otra página
+      const response = await CustomerService.getCustomers({
+        search,
+        skip: pageIndex * pageSize,
+        limit: pageSize + 1,
+        id_branch,
+      });
+      if (request !== latestCustomersRequest) return;
+      const customers = response.data || [];
+      if (customers.length === 0 && pageIndex > 0) {
+        await goToPage(pageIndex - 1);
+        return;
       }
+      set({
+        displayedCustomers: customers.slice(0, pageSize),
+        hasNextPage: customers.length > pageSize,
+        shownPage: { query, pageIndex },
+      });
     } catch (error: any) {
+      if (request !== latestCustomersRequest) return;
       const message = error.message || "Failed to fetch customers";
       setError(message);
       toast.error(message);
+      const { shownPage } = get();
+      if (shownPage?.query === query) {
+        // Las filas siguen sirviendo: se vuelve a la página a la que pertenecen
+        set({ pageIndex: shownPage.pageIndex });
+      } else {
+        set({ pageIndex: 0, displayedCustomers: [], hasNextPage: false, shownPage: null });
+      }
     } finally {
-      setIsLoading(false);
+      if (request === latestCustomersRequest) setIsLoading(false);
     }
   },
 
@@ -116,8 +110,7 @@ export const createActionsSlice: StateCreator<
       fetchCustomers,
       closeNewDialog,
       setError,
-      setIsLoading,
-      applyFilters
+      setIsLoading
     } = get()
 
     try {
@@ -132,7 +125,6 @@ export const createActionsSlice: StateCreator<
       toast.error(message);
     } finally {
       setIsLoading(false);
-      applyFilters();
       await fetchCustomers();
     }
   },
@@ -142,8 +134,7 @@ export const createActionsSlice: StateCreator<
       fetchCustomers,
       closeEditDialog,
       setError,
-      setIsLoading,
-      applyFilters
+      setIsLoading
     } = get()
 
     try {
@@ -158,7 +149,6 @@ export const createActionsSlice: StateCreator<
       toast.error(message);
     } finally {
       setIsLoading(false);
-      applyFilters();
       await fetchCustomers();
     }
   },
@@ -167,8 +157,7 @@ export const createActionsSlice: StateCreator<
     const {
       fetchCustomers,
       setError,
-      setIsLoading,
-      applyFilters
+      setIsLoading
     } = get();
 
     try {
@@ -182,7 +171,6 @@ export const createActionsSlice: StateCreator<
       toast.error(message);
     } finally {
       setIsLoading(false);
-      applyFilters();
       await fetchCustomers();
     }
   },

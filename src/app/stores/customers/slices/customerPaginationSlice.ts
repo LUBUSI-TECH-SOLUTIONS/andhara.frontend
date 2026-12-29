@@ -1,40 +1,34 @@
 import { StateCreator } from "zustand"
-import { CustomerCoreSlice } from "./customerCoreSlice"
-import { CustomerFiltersSlice } from "./customerFIltersSlice"
+import { CustomerActionsSlice } from "./customerActionsSlice"
 
 export interface CustomerPaginationSlice {
   pageIndex: number
   pageSize: number
-  pageCount: number
+  hasNextPage: boolean
+  /** A qué consulta y página pertenecen las filas visibles; `null` si no hay filas cargadas. */
+  shownPage: { query: string; pageIndex: number } | null
 
-  setPageIndex: (pageIndex: number) => void
-  setPageSize: (pageSize: number) => void
-  applyPagination: () => void
+  goToPage: (pageIndex: number) => Promise<void>
+  setPageSize: (size: number) => Promise<void>
 }
 
 export const createPaginationSlice: StateCreator<
-  CustomerCoreSlice & CustomerFiltersSlice & CustomerPaginationSlice,
+  CustomerPaginationSlice & CustomerActionsSlice,
   [],
   [],
   CustomerPaginationSlice
 > = (set, get) => ({
   pageIndex: 0,
   pageSize: 5,
-  pageCount: 0,
+  hasNextPage: false,
+  shownPage: null,
 
-  setPageIndex: (index) => set({ pageIndex: index }),
-  setPageSize: (size) => set({ pageSize: size }),
-
-  applyPagination: () => {
-    const { filteredCustomers, pageIndex, pageSize, setDisplayedCustomers } = get()
-    
-    const start = pageIndex * pageSize
-    const end = start + pageSize
-    const paginatedCustomers = filteredCustomers.slice(start, end)
-
-    const totalPages = Math.ceil(filteredCustomers.length / pageSize)
-    setDisplayedCustomers(paginatedCustomers)
-    set({ pageCount: totalPages })
+  goToPage: async (pageIndex) => {
+    set({ pageIndex })
+    await get().fetchCustomers()
+  },
+  setPageSize: async (size) => {
+    set({ pageSize: size })
+    await get().goToPage(0)
   }
-  
 })

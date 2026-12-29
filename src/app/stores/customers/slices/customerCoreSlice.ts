@@ -2,9 +2,7 @@ import { Customer, CustomerPurchase, DiagnosisTypes } from "@/features/customer/
 import { StateCreator } from "zustand";
 
 export interface CustomerCoreSlice {
-  allCustomers: Customer[];
   allDiagnoses: DiagnosisTypes[];
-  filteredCustomers: Customer[];
   displayedCustomers: Customer[];
   selectedCustomer: Customer | null;
   customerPurchase: CustomerPurchase | null;
@@ -14,9 +12,6 @@ export interface CustomerCoreSlice {
   error: string | null;
   
   clearSelectedCustomer: () => void;
-  setAllCustomers: (customers: Customer[]) => void;
-  setFilteredCustomers: (customers: Customer[]) => void;
-  setDisplayedCustomers: (customers: Customer[]) => void;
   setSelectedCustomer: (customer: Customer | null) => void;
   setCustomerPurchase: (purchase: CustomerPurchase | null) => void;
   setIsLoading: (isLoading: boolean) => void;
@@ -28,9 +23,7 @@ export interface CustomerCoreSlice {
 export const createCoreSlice: StateCreator<
   CustomerCoreSlice, [], [], CustomerCoreSlice
 > = (set) => ({
-  allCustomers: [],
   allDiagnoses: [],
-  filteredCustomers: [],
   displayedCustomers: [],
 
   selectedCustomer: null,
@@ -40,9 +33,6 @@ export const createCoreSlice: StateCreator<
   isLoading: false,
   error: null,
   
-  setAllCustomers: (customers) => set({ allCustomers: customers }),
-  setFilteredCustomers: (customers) => set({ filteredCustomers: customers }),
-  setDisplayedCustomers: (customers) => set({ displayedCustomers: customers }),
   setSelectedCustomer: (customer) => set({ selectedCustomer: customer }),
   setCustomerPurchase: (purchase) => set({ customerPurchase: purchase }),
   setIsLoading: (value) => set({ isLoading: value }),

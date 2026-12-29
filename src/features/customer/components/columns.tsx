@@ -1,46 +1,17 @@
-import { formaterDate, SortOption } from "@/lib/utils"
+import { formaterDate } from "@/lib/utils"
 import { ColumnDef } from "@tanstack/react-table"
 import { Customer } from "@/features/customer/types/customerTypes"
 import { formatCurrency } from "@/lib/format"
-import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { CustomerActions, CustomerDataAction } from "@/features/customer/components/customerActions"
-import { ArrowUpDown} from "lucide-react"
 import { CustomerDiagnosis } from "./customerDiagnosis"
 
-interface ColumnOptions {
-  onSort: (field: string) => void
-  sort?: SortOption
-  isLoading: boolean
-}
-
-export const getColumns = ({ onSort, sort, isLoading }: ColumnOptions): ColumnDef<Customer>[] => {
-  const handleSort = (field: string) => {
-    if (isLoading) return
-    onSort(field)
-  }
-
-  const getSortIcon = (field: string) => {
-    if (!sort || sort.field !== field) {
-      return <ArrowUpDown className="ml-2 h-4 w-4" />
-    }
-
-    return (
-      <ArrowUpDown
-        className={`ml-2 h-4 w-4 ${sort.direction === "asc" ? "text-primary" : "text-primary rotate-180"}`}
-      />
-    )
-  }
-
+export const getColumns = (): ColumnDef<Customer>[] => {
   return [
     {
       id: "branch_name",
       accessorFn: (row) => row.branch?.branch_name,
-      header: () => (
-        <Button variant="ghost" onClick={() => handleSort("branch.branch_name")} disabled={isLoading}>
-          Sucursal
-        </Button>
-      ),
+      header: "Sucursal",
       cell: ({ row }) => (
         <div className="text-left max-w-[100px] truncate">
           {row.original.branch?.branch_name}
@@ -50,23 +21,14 @@ export const getColumns = ({ onSort, sort, isLoading }: ColumnOptions): ColumnDe
     {
       id: "purchase_date",
       accessorFn: (row) => row.last_purchase?.next_purchase_date,
-      header: () => (
-        <Button variant="ghost" onClick={() => handleSort("last_purchase.purchase_date")} disabled={isLoading}>
-          Última compra
-          {getSortIcon("last_purchase.purchase_date")}
-        </Button>
-      ),
+      header: "Última compra",
       cell: ({ row }) => (
         <CustomerDataAction row={row} />
       )
     },
     {
       accessorKey: "customer_first_name",
-      header: () => (
-        <Button variant="ghost" onClick={() => handleSort("customer_first_name")} disabled={isLoading}>
-          Nombre
-        </Button>
-      ),
+      header: "Nombre",
       cell: ({ row }) => (
         <div className="text-left">
           {row.getValue("customer_first_name")}
@@ -75,11 +37,7 @@ export const getColumns = ({ onSort, sort, isLoading }: ColumnOptions): ColumnDe
     },
     {
       accessorKey: "customer_last_name",
-      header: () => (
-        <Button variant="ghost" onClick={() => handleSort("customer_last_name")} disabled={isLoading}>
-          Apellido
-        </Button>
-      ),
+      header: "Apellido",
       cell: ({ row }) => (
         <div className="text-left">
           {row.getValue("customer_last_name")}
@@ -88,22 +46,14 @@ export const getColumns = ({ onSort, sort, isLoading }: ColumnOptions): ColumnDe
     },
     {
       accessorKey: "medical_diagnosis",
-      header: () => (
-        <Button variant="ghost" disabled={isLoading}>
-          Diagnóstico
-        </Button>
-      ),
+      header: "Diagnóstico",
       cell: ({ row }) => (
        <CustomerDiagnosis row={row}/>
       ),
     },
     {
       accessorKey: "document_type",
-      header: () => (
-        <Button variant="ghost" onClick={() => handleSort("document_type")} disabled={isLoading}>
-          Tipo de documento
-        </Button>
-      ),
+      header: "Tipo de documento",
       cell: ({ row }) => (
         <div className="text-center">
           {row.getValue("document_type")}
@@ -112,11 +62,7 @@ export const getColumns = ({ onSort, sort, isLoading }: ColumnOptions): ColumnDe
     },
     {
       accessorKey: "customer_document",
-      header: () => (
-        <Button variant="ghost" onClick={() => handleSort("customer_document")} disabled={isLoading}>
-          Documento
-        </Button>
-      ),
+      header: "Documento",
       cell: ({ row }) => (
         <div className="text-center">
           {row.getValue("customer_document")}
@@ -125,11 +71,7 @@ export const getColumns = ({ onSort, sort, isLoading }: ColumnOptions): ColumnDe
     },
     {
       accessorKey: "phone_number",
-      header: () => (
-        <Button variant="ghost" onClick={() => handleSort("phone_number")} disabled={isLoading}>
-          Teléfono
-        </Button>
-      ),
+      header: "Teléfono",
       cell: ({ row }) => (
         <div className="text-center">
           {row.getValue("phone_number")}
@@ -138,12 +80,7 @@ export const getColumns = ({ onSort, sort, isLoading }: ColumnOptions): ColumnDe
     },
     {
       accessorKey: "email",
-      header: () => (
-        <Button variant="ghost" onClick={() => handleSort("email")} disabled={isLoading}>
-          Correo
-          {getSortIcon("home_address")}
-        </Button>
-      ),
+      header: "Correo",
       cell: ({ row }) => (
         <div className="text-left">
           {row.getValue("email")}
@@ -152,11 +89,7 @@ export const getColumns = ({ onSort, sort, isLoading }: ColumnOptions): ColumnDe
     },
     {
       accessorKey: "home_address",
-      header: () => (
-        <Button variant="ghost" onClick={() => handleSort("home_address")} disabled={isLoading}>
-          Dirección
-        </Button>
-      ),
+      header: "Dirección",
       cell: ({ row }) => (
         <div className="text-left">
           {row.getValue("home_address")}
@@ -166,11 +99,7 @@ export const getColumns = ({ onSort, sort, isLoading }: ColumnOptions): ColumnDe
     {
       id: "branch.city_name",
       accessorFn: (row) => row.branch?.city_name,
-      header: () => (
-        <Button variant="ghost" onClick={() => handleSort("branch.city_name")} disabled={isLoading}>
-          Ciudad
-        </Button>
-      ),
+      header: "Ciudad",
       cell: ({ row }) => (
         <div className="text-left">
           {row.getValue("branch.city_name")}
@@ -180,11 +109,7 @@ export const getColumns = ({ onSort, sort, isLoading }: ColumnOptions): ColumnDe
     {
       id: "branch.department_name",
       accessorFn: (row) => row.branch?.department_name,
-      header: () => (
-        <Button variant="ghost" onClick={() => handleSort("branch.department_name")} disabled={isLoading}>
-          Departamento
-        </Button>
-      ),
+      header: "Departamento",
       cell: ({ row }) => (
         <div className="text-left">
           {row.getValue("branch.department_name")}
@@ -194,12 +119,7 @@ export const getColumns = ({ onSort, sort, isLoading }: ColumnOptions): ColumnDe
     {
       id: "last_purchase.total_purchase",
       accessorFn: (row) => row.last_purchase?.total_purchase,
-      header: () => (
-        <Button variant="ghost" onClick={() => handleSort("last_purchase.total_purchase")} disabled={isLoading}>
-          Total compra
-          {getSortIcon("last_purchase.total_purchase")}
-        </Button>
-      ),
+      header: "Total compra",
       cell: ({ row }) => {
         const total = row.original.last_purchase?.total_purchase
         return (
@@ -215,12 +135,7 @@ export const getColumns = ({ onSort, sort, isLoading }: ColumnOptions): ColumnDe
     {
       id: "last_purchase.next_purchase_date",
       accessorFn: (row) => row.last_purchase?.next_purchase_date,
-      header: () => (
-        <Button variant="ghost" onClick={() => handleSort("last_purchase.next_purchase_date")} disabled={isLoading}>
-          Próxima compra
-          {getSortIcon("last_purchase.next_purchase_date")}
-        </Button>
-      ),
+      header: "Próxima compra",
       cell: ({ row }) => {
         const next_date = row.original.last_purchase?.next_purchase_date
         return (
