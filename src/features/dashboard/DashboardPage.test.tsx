@@ -9,14 +9,24 @@ import { server } from "@/test/server";
 
 const SAVED = "Gestión de cliente actualizada correctamente";
 
-/** Abre el seguimiento de Ana, escribe el comentario y guarda. */
-const saveFollowUp = async (user: UserEvent) => {
-  const row = (await screen.findByRole("cell", { name: /Ana Prueba/ })).closest("tr")!;
+const openFollowUp = async (user: UserEvent, name: string) => {
+  const row = (await screen.findByRole("cell", { name: new RegExp(name) })).closest("tr")!;
   await user.click(within(row).getByRole("button", { name: "Open menu" }));
   await user.click(await screen.findByRole("menuitem", { name: "Ver" }));
-  await user.click(await screen.findByRole("button", { name: "Gestionar seguimiento" }));
+  // Espera los datos de ese cliente, no los de uno abierto antes
+  await screen.findByRole("heading", { name });
+  await user.click(screen.getByRole("button", { name: "Gestionar seguimiento" }));
+};
+
+const typeAndSave = async (user: UserEvent) => {
   await user.type(await screen.findByLabelText("Comentario"), "Llamar la otra semana");
   await user.click(screen.getByRole("button", { name: "Guardar" }));
+};
+
+/** Abre el seguimiento de Ana, escribe el comentario y guarda. */
+const saveFollowUp = async (user: UserEvent) => {
+  await openFollowUp(user, "Ana Prueba");
+  await typeAndSave(user);
 };
 
 test("al guardar el seguimiento hay un solo aviso y se cierra el diálogo", async () => {
@@ -58,4 +68,57 @@ test("si solo falla la recarga de la lista, el seguimiento se confirma y el diá
 
   expect(await screen.findByText(SAVED)).toBeInTheDocument();
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+test("el diálogo se cierra sin esperar la recarga de la lista", async () => {
+  server.use(
+    http.patch("*/v1/customer-service/manage/:id", () => {
+      server.use(http.get("*/v1/customer-service/list-all", () => new Promise<Response>(() => {})));
+      return HttpResponse.json({ id_customer_service: "seguimiento-1" });
+    }),
+  );
+  const { user } = renderApp("/dashboard");
+
+  await saveFollowUp(user);
+
+  await expectToasts(SAVED);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+test.each([
+  // Sin respuesta propia: al soltarla contesta la API simulada
+  ["se confirma", () => undefined, SAVED],
+  [
+    "falla",
+    () => HttpResponse.json({ detail: "400: Otro motivo" }, { status: 400 }),
+    "El servidor rechazó la operación: Otro motivo",
+  ],
+])("si un guardado anterior %s tarde, no toca el seguimiento abierto", async (_, answer, message) => {
+  db.services.push({
+    ...db.services[0],
+    id_customer_service: "seguimiento-2",
+    customer_document: "900000002",
+    customer_full_name: "Luis Ejemplo",
+  });
+  let respond = () => {};
+  const held = new Promise<void>((resolve) => (respond = resolve));
+  server.use(
+    http.patch("*/v1/customer-service/manage/seguimiento-1", async () => {
+      await held;
+      return answer();
+    }),
+  );
+  const { user } = renderApp("/dashboard");
+  await saveFollowUp(user);
+  await user.keyboard("{Escape}");
+  await openFollowUp(user, "Luis Ejemplo");
+  const comment = await screen.findByLabelText("Comentario");
+  expect(comment).toHaveValue("");
+  await user.type(comment, "Confirmar la entrega");
+
+  respond();
+  await expectToasts(message);
+
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(screen.getByLabelText("Comentario")).toHaveValue("Confirmar la entrega");
 });

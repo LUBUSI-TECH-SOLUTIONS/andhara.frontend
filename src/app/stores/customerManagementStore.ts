@@ -76,8 +76,8 @@ export const customerManagementStore = create<CustomerManagementStore>((set, get
     } finally {
       set({ isLoading: false });
     }
-    // Es una consulta aparte: si falla, avisa por su cuenta y lo guardado sigue en pie
-    await get().fetchCustomerManagementList();
+    // Consulta aparte y sin esperarla: captura y avisa sus propios errores
+    void get().fetchCustomerManagementList();
   },
 
   clearSelectedService: () => {

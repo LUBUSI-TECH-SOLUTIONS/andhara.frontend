@@ -30,6 +30,9 @@ export const ManagementDialog = () => {
     }
     try {
       await customerManagement(finalData)
+      // Si ya se cerró o se abrió otro seguimiento, no tocarlo
+      const { selectedService: open } = customerManagementStore.getState()
+      if (open.id_customer_service !== finalData.id_customer_service) return
       setIsCloseManagement()
       form.reset(manageDefaultValues)
     } catch {

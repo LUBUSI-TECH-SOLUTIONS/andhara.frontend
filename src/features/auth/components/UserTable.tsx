@@ -23,7 +23,9 @@ const UserTable = () => {
       <TableHeader>
         <TableRow>
           {isLoading ? (
-            <Skeleton className="h-4 w-1/3" />
+            <TableHead className="h-auto p-0">
+              <Skeleton className="h-4 w-1/3" />
+            </TableHead>
           ) : (
             <>
               <TableHead className="text-left font-semibold">Correo</TableHead>
