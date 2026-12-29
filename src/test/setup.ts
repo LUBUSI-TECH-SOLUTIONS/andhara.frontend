@@ -60,8 +60,6 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   cleanup();
   toast.dismiss();
-  // Radix puede dejar el body sin eventos de puntero, y eso pasaría a la siguiente prueba
-  document.body.style.pointerEvents = "";
   server.resetHandlers();
   resetDb();
   localStorage.clear();

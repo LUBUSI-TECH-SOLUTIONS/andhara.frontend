@@ -38,6 +38,12 @@ export const CustomerDialog = () => {
     fetchDiagnoses()
   }, [fetchDiagnoses])
 
+  // Si no llegaron, se piden otra vez al abrir
+  const hasDiagnoses = allDiagnoses.length > 0
+  useEffect(() => {
+    if (isOpen && !hasDiagnoses) fetchDiagnoses()
+  }, [isOpen, hasDiagnoses, fetchDiagnoses])
+
   const handleOpenChange = (open: boolean) => {
     if (!open) {
       if (isEditDialogOpen) {
@@ -277,6 +283,8 @@ export const CustomerDialog = () => {
                           )}
                         />
                         <Button
+                          type="button"
+                          aria-label="Quitar diagnóstico"
                           variant="ghost"
                           size="icon"
                           onClick={() => removeDiagnosis(index)}

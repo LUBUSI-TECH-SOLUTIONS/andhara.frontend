@@ -140,6 +140,11 @@ test("los diagnósticos se piden una vez y con sesión", async () => {
   expect(await screen.findByRole("cell", { name: /Ana Prueba/ })).toBeInTheDocument();
   expect(requests).toBe(1);
 
+  await user.click(screen.getByRole("button", { name: "Nuevo cliente" }));
+  await screen.findByRole("dialog");
+  await user.keyboard("{Escape}");
+  expect(requests).toBe(1);
+
   await act(() => router.navigate("/clientes"));
   expect(await screen.findByText("900000001")).toBeInTheDocument();
   await act(() => router.navigate("/dashboard"));
@@ -154,4 +159,37 @@ test("Nuevo cliente abre un solo diálogo", async () => {
 
   await screen.findAllByRole("dialog", { hidden: true });
   expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+});
+
+test("si los diagnósticos no cargaron, abrir el diálogo los pide de nuevo", async () => {
+  server.use(
+    http.get("*/v2/diagnoses/list-all", () => HttpResponse.json({ detail: "400: Sin lista" }, { status: 400 }), {
+      once: true,
+    }),
+  );
+  const { user } = renderApp("/dashboard");
+  await expectToasts("El servidor rechazó la operación: Sin lista");
+
+  await user.click(screen.getByRole("button", { name: "Nuevo cliente" }));
+  await user.click(await screen.findByRole("button", { name: "Agregar Diagnóstico" }));
+  await user.click(screen.getByLabelText("Diagnostico 1"));
+
+  await user.click(await screen.findByRole("option", { name: "Diagnóstico Demo" }));
+  expect(screen.getByLabelText("Diagnostico 1")).toHaveTextContent("Diagnóstico Demo");
+});
+
+test("abrir el diálogo mientras cargan los diagnósticos no los pide otra vez", async () => {
+  let requests = 0;
+  server.use(
+    http.get("*/v2/diagnoses/list-all", () => {
+      requests++;
+      return new Promise<Response>(() => {});
+    }),
+  );
+  const { user } = renderApp("/dashboard");
+
+  await user.click(await screen.findByRole("button", { name: "Nuevo cliente" }));
+  await user.click(await screen.findByRole("button", { name: "Agregar Diagnóstico" }));
+
+  expect(requests).toBe(1);
 });

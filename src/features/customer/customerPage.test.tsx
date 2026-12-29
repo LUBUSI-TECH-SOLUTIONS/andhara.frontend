@@ -3,11 +3,12 @@ import type { UserEvent } from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { expect, onTestFinished, test, vi } from "vitest";
+import { useAuthStore } from "@/app/stores/authStore";
 import { useCustomerStore } from "@/app/stores/customers/customerStore";
 import { usePurchaseStore } from "@/app/stores/purchaseStore";
 import { CustomerService } from "@/features/customer/services/customerService";
 import { formaterDate } from "@/lib/utils";
-import { db, IDS } from "@/test/db";
+import { CREDENTIALS, db, IDS } from "@/test/db";
 import { expectToasts } from "@/test/expectToasts";
 import { renderApp } from "@/test/renderApp";
 import { server } from "@/test/server";
@@ -454,8 +455,6 @@ test("una edición que termina tarde no toca la venta en curso", async () => {
   await openEditAna(user);
   await save(user);
   await user.keyboard("{Escape}");
-  // En jsdom, el body queda sin eventos de puntero al cerrar un diálogo abierto desde un menú
-  document.body.style.pointerEvents = "";
   await act(() => router.navigate("/nueva-compra/900000001"));
   expect(await screen.findByText("Nueva Venta Ana Prueba")).toBeInTheDocument();
   await user.click(screen.getByRole("tab", { name: "Productos" }));
@@ -468,4 +467,82 @@ test("una edición que termina tarde no toca la venta en curso", async () => {
 
   expect(useCustomerStore.getState().selectedCustomer).toBe(sale);
   expect(usePurchaseStore.getState().selectedProducts).toHaveLength(1);
+});
+
+test.each([
+  ["Escape", (user: UserEvent) => user.keyboard("{Escape}")],
+  ["la X", (user: UserEvent) => user.click(screen.getByRole("button", { name: "Close" }))],
+  ["guardar", save],
+])("al cerrar con %s la edición abierta desde la fila, la página sigue activa", async (_, close) => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await chooseAction(user, "900000001", "Editar");
+  await screen.findByRole("dialog");
+
+  await close(user);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+  expect(document.body.style.pointerEvents).not.toBe("none");
+  await user.click(screen.getByRole("button", { name: "Nuevo cliente" }));
+  expect(await screen.findByRole("dialog", { name: "Crear Cliente" })).toBeInTheDocument();
+});
+
+test("con teclado, la edición recibe el foco y la página sigue activa al cerrarla", async () => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  rowOf("900000001").getByRole("button", { name: "Abrir menú" }).focus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(screen.getByRole("menuitem", { name: "Editar" })).toHaveFocus());
+  await user.keyboard("{Enter}");
+
+  const dialog = await screen.findByRole("dialog", { name: "Editar Cliente" });
+  expect(dialog).toContainElement(document.activeElement as HTMLElement);
+  await user.keyboard("{Escape}");
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(document.body.style.pointerEvents).not.toBe("none");
+});
+
+test("quitar un diagnóstico no guarda el cliente", async () => {
+  const second = { ...db.diagnoses[0], id_diagnosis: "segundo", diagnosis_name: "Segundo Demo" };
+  db.diagnoses.push(second);
+  db.customers[0].customer_diagnosis!.push(second);
+  const requests = vi.spyOn(CustomerService, "updateCustomer");
+  onTestFinished(() => requests.mockRestore());
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await chooseAction(user, "900000001", "Editar");
+  await screen.findByRole("dialog");
+
+  await user.click(screen.getAllByRole("button", { name: "Quitar diagnóstico" })[0]);
+  await user.clear(screen.getByLabelText("Nombre"));
+  await user.type(screen.getByLabelText("Nombre"), "Anita");
+
+  expect(requests).not.toHaveBeenCalled();
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(screen.getByLabelText("Diagnostico 1")).toHaveTextContent("Segundo Demo");
+  expect(screen.queryByLabelText("Diagnostico 2")).not.toBeInTheDocument();
+
+  await save(user);
+  await expectToasts("Cliente actualizado correctamente");
+  expect(requests).toHaveBeenCalledTimes(1);
+  expect(db.customers[0].customer_diagnosis?.map((d) => d.id_diagnosis)).toEqual(["segundo"]);
+});
+
+test.each([
+  ["nuevo", (user: UserEvent) => user.click(screen.getByRole("button", { name: "Nuevo cliente" }))],
+  ["en edición", (user: UserEvent) => chooseAction(user, "900000001", "Editar")],
+])("si la sesión termina con un cliente %s, el diálogo no reaparece al volver a entrar", async (_, open) => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await open(user);
+  await screen.findByRole("dialog");
+
+  await act(async () => useAuthStore.getState().logout());
+  await user.type(await screen.findByPlaceholderText("Correo"), CREDENTIALS.email);
+  await user.type(screen.getByPlaceholderText("Contraseña"), CREDENTIALS.password);
+  await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
+
+  expect(await screen.findByText("Aquí puedes gestionar tus ventas y clientes.")).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
