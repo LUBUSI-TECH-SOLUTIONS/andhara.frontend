@@ -1,8 +1,9 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { usePurchaseStore } from "@/app/stores/purchaseStore";
+import { CustomerService } from "@/features/customer/services/customerService";
 import { db, IDS } from "@/test/db";
 import { renderApp } from "@/test/renderApp";
 import { server } from "@/test/server";
@@ -49,13 +50,34 @@ const expectToasts = async (text: string) => {
 
 const emptySale = { selectedProducts: [], activeTab: "details" };
 
-/** Deja la venta sin respuesta hasta llamar a la función devuelta. */
-const holdSale = () => {
+const pickLuis = async (user: UserEvent) => {
+  await user.clear(screen.getByLabelText("Cliente"));
+  await user.type(screen.getByLabelText("Cliente"), "Luis");
+  await user.click(await screen.findByRole("option", { name: /Luis Ejemplo/ }, { timeout: 4000 }));
+};
+
+const changeToLuis = async (user: UserEvent) => {
+  await user.click(screen.getByRole("tab", { name: "Detalle" }));
+  await pickLuis(user);
+};
+
+/** Deja la petición sin respuesta hasta llamar a `respond`. */
+const hold = (method: "get" | "post", path: string) => {
   let respond: (response: Response) => void = () => {};
   const response = new Promise<Response>((resolve) => (respond = resolve));
-  server.use(http.post("*/v1/purchase/create", () => response));
-  return respond;
+  const requests: Request[] = [];
+  server.use(
+    http[method](path, ({ request }) => {
+      requests.push(request);
+      return response;
+    }),
+  );
+  return { respond, requests };
 };
+
+const holdSale = () => hold("post", "*/v1/purchase/create");
+
+const STALE_HISTORY = "No se pudo actualizar el historial. Recarga la página antes de repetir la venta";
 
 const expectedSale = {
   customer_document: "900000001",
@@ -161,27 +183,18 @@ test("un doble clic registra una sola venta", async () => {
 test("un segundo envío mientras se registra la venta no abandona la pantalla", async () => {
   const { user, router } = renderApp("/nueva-compra");
   await fillSale(user);
-  let respond = () => {};
-  const pending = new Promise<void>((resolve) => (respond = resolve));
-  let sent = 0;
-  server.use(
-    http.post("*/v1/purchase/create", async () => {
-      sent++;
-      await pending;
-      return HttpResponse.error();
-    }),
-  );
+  const sale = holdSale();
   const form = screen.getByRole("button", { name: "Crear Venta" }).closest("form")!;
   await act(async () => {
     fireEvent.submit(form);
     fireEvent.submit(form);
   });
-  await waitFor(() => expect(sent).toBe(1));
+  await waitFor(() => expect(sale.requests).toHaveLength(1));
   expect(router.state.location.pathname).toBe("/nueva-compra");
 
-  respond();
+  sale.respond(HttpResponse.error());
   await expectToasts("No se pudo conectar con el servidor");
-  expect(sent).toBe(1);
+  expect(sale.requests).toHaveLength(1);
   expect(usePurchaseStore.getState().selectedProducts).toHaveLength(1);
 });
 
@@ -207,6 +220,7 @@ test("tras un fallo, vuelve a pedir el historial del cliente", async () => {
   );
   await user.click(screen.getByRole("button", { name: "Crear Venta" }));
   expect(await screen.findByText(/23\.800/)).toBeInTheDocument();
+  expect(screen.queryByText(STALE_HISTORY)).not.toBeInTheDocument();
 });
 
 test("cancelar vacía el carrito", async () => {
@@ -221,10 +235,8 @@ test("cancelar vacía el carrito", async () => {
 test("cambiar de cliente vacía el carrito", async () => {
   const { user } = renderApp("/nueva-compra");
   await fillSale(user);
-  await user.click(screen.getByRole("tab", { name: "Detalle" }));
   expect(usePurchaseStore.getState().selectedProducts).toHaveLength(1);
-  await user.type(screen.getByLabelText("Cliente"), "Luis");
-  await user.click(await screen.findByRole("option", { name: /Luis Ejemplo/ }, { timeout: 4000 }));
+  await changeToLuis(user);
   expect(usePurchaseStore.getState()).toMatchObject(emptySale);
 });
 
@@ -241,9 +253,7 @@ test("no muestra el historial de otro cliente", async () => {
   await selectCustomer(user);
   expect(await screen.findByText(/Compra del/)).toBeInTheDocument();
   server.use(http.get("*/v1/customer/purchases", () => HttpResponse.error()));
-  await user.clear(screen.getByLabelText("Cliente"));
-  await user.type(screen.getByLabelText("Cliente"), "Luis");
-  await user.click(await screen.findByRole("option", { name: /Luis Ejemplo/ }, { timeout: 4000 }));
+  await pickLuis(user);
   await expectToasts("No se pudo conectar con el servidor");
   expect(screen.queryByText(/Compra del/)).not.toBeInTheDocument();
 });
@@ -251,29 +261,23 @@ test("no muestra el historial de otro cliente", async () => {
 test("una venta confirmada tras salir de la pantalla no mueve al usuario", async () => {
   const { user, router } = renderApp("/nueva-compra");
   await fillSale(user);
-  const respond = holdSale();
+  const sale = holdSale();
   await user.click(screen.getByRole("button", { name: "Crear Venta" }));
   await act(() => router.navigate("/clientes"));
 
-  respond(HttpResponse.json({}));
+  sale.respond(HttpResponse.json({}));
   await expectToasts("Venta creada correctamente");
   expect(router.state.location.pathname).toBe("/clientes");
 });
 
-const changeToLuis = async (user: UserEvent) => {
-  await user.click(screen.getByRole("tab", { name: "Detalle" }));
-  await user.type(screen.getByLabelText("Cliente"), "Luis");
-  await user.click(await screen.findByRole("option", { name: /Luis Ejemplo/ }, { timeout: 4000 }));
-};
-
 test("una venta confirmada tras cambiar de cliente no abandona la venta nueva", async () => {
   const { user, router } = renderApp("/nueva-compra");
   await fillSale(user);
-  const respond = holdSale();
+  const sale = holdSale();
   await user.click(screen.getByRole("button", { name: "Crear Venta" }));
   await changeToLuis(user);
 
-  respond(HttpResponse.json({}));
+  sale.respond(HttpResponse.json({}));
   await expectToasts("Venta creada correctamente");
   expect(router.state.location.pathname).toBe("/nueva-compra");
   expect(screen.getByLabelText("Duración de Compra (días)")).toHaveValue(30);
@@ -282,18 +286,44 @@ test("una venta confirmada tras cambiar de cliente no abandona la venta nueva", 
 test("una venta que falla tras cambiar de cliente no trae el historial anterior", async () => {
   const { user } = renderApp("/nueva-compra");
   await fillSale(user);
-  const respond = holdSale();
+  const sale = holdSale();
   await user.click(screen.getByRole("button", { name: "Crear Venta" }));
   await changeToLuis(user);
-  const requested: (string | null)[] = [];
-  server.use(
-    http.get("*/v1/customer/purchases", ({ request }) => {
-      requested.push(new URL(request.url).searchParams.get("document"));
-    }),
-  );
+  const history = vi.spyOn(CustomerService, "getCustomerPurchase");
 
-  respond(HttpResponse.error());
+  sale.respond(HttpResponse.error());
+  // La pantalla decide si recarga el historial antes de que el aviso llegue a verse
   await expectToasts("No se pudo conectar con el servidor");
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  expect(requested).toEqual([]);
+  expect(history).not.toHaveBeenCalled();
+  history.mockRestore();
+});
+
+test("si tampoco se puede actualizar el historial, lo conserva y avisa en la pantalla", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await fillSale(user);
+  expect(screen.getByText(/Compra del/)).toBeInTheDocument();
+  server.use(http.post("*/v1/purchase/create", () => HttpResponse.error()));
+  const history = hold("get", "*/v1/customer/purchases");
+  await user.click(screen.getByRole("button", { name: "Crear Venta" }));
+  await waitFor(() => expect(history.requests).toHaveLength(1));
+  expect(screen.getByText(/Compra del/)).toBeInTheDocument();
+
+  history.respond(HttpResponse.error());
+  expect(await screen.findByText(STALE_HISTORY)).toBeInTheDocument();
+  expect(screen.getByText(/Compra del/)).toBeInTheDocument();
+  await expectToasts("No se pudo conectar con el servidor");
+});
+
+test("el aviso de historial sin actualizar desaparece al cambiar de cliente", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await fillSale(user);
+  server.use(
+    http.post("*/v1/purchase/create", () => HttpResponse.error()),
+    http.get("*/v1/customer/purchases", () => HttpResponse.error(), { once: true }),
+  );
+  await user.click(screen.getByRole("button", { name: "Crear Venta" }));
+  expect(await screen.findByText(STALE_HISTORY)).toBeInTheDocument();
+
+  await changeToLuis(user);
+  expect(screen.queryByText(STALE_HISTORY)).not.toBeInTheDocument();
 });

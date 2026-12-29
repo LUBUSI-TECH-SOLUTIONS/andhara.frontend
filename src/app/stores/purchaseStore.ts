@@ -28,7 +28,8 @@ export const usePurchaseStore = create<saleSate>((set, get) => ({
     set({ isLoading: true });
     try {
       await purchaseService.createPurchase(data);
-      // El carrito puede ser ya el de otra venta
+      // El carrito puede ser ya el de otra venta. Se compara la referencia:
+      // `data.products` debe ser el mismo array del carrito, no una copia
       if (get().selectedProducts === data.products) get().resetSale();
       toast.success("Venta creada correctamente");
     } catch (error: any) {

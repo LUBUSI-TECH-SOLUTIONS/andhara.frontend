@@ -23,7 +23,7 @@ import { useNavigate } from "react-router-dom"
 
 export const PurchasePage = () => {
   const { activeTab, setActiveTab, selectedProducts, createPurchase, isLoading, resetSale } = usePurchaseStore()
-  const { selectedCustomer, clearFilters, fetchCustomerPurchases, customerPurchase, clearSelectedCustomer } = useCustomerStore()
+  const { selectedCustomer, clearFilters, fetchCustomerPurchases, customerPurchase, isHistoryOutdated, clearSelectedCustomer } = useCustomerStore()
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -92,7 +92,7 @@ export const PurchasePage = () => {
     } catch {
       // El aviso ya lo muestra createPurchase; el historial dice si la venta quedó registrada
       if (currentSale.current === sale && selectedCustomer?.customer_document) {
-        fetchCustomerPurchases(selectedCustomer.customer_document)
+        fetchCustomerPurchases(selectedCustomer.customer_document, { keepHistory: true })
       }
     }
   }
@@ -154,6 +154,11 @@ export const PurchasePage = () => {
             <div className="col-span-1 mx-2 border-dashed border-primary/30">
               <ScrollArea className="h-[600px] border p-4 rounded-md">
                 <div className="space-y-6">
+                  {isHistoryOutdated && (
+                    <p className="text-sm font-medium text-destructive">
+                      No se pudo actualizar el historial. Recarga la página antes de repetir la venta
+                    </p>
+                  )}
                   {customerPurchase?.purchases.map((purchase) => (
                     <Card key={purchase.id_purchase}>
                       <CardHeader className="pb-2">

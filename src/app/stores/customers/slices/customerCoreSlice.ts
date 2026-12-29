@@ -8,6 +8,8 @@ export interface CustomerCoreSlice {
   displayedCustomers: Customer[];
   selectedCustomer: Customer | null;
   customerPurchase: CustomerPurchase | null;
+  /** La última recarga del historial falló: lo mostrado puede no estar al día. */
+  isHistoryOutdated: boolean;
   isLoading: boolean;
   error: string | null;
   
@@ -33,6 +35,7 @@ export const createCoreSlice: StateCreator<
 
   selectedCustomer: null,
   customerPurchase: null,
+  isHistoryOutdated: false,
   
   isLoading: false,
   error: null,

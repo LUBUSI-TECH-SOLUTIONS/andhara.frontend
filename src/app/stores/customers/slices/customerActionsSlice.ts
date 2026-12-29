@@ -18,7 +18,8 @@ export interface CustomerActionsSlice {
       id_branch?: string | null;
     }) => Promise<void>;
   fetchCustomerByDocument: (document: string) => Promise<void>;
-  fetchCustomerPurchases: (document: string) => Promise<void>;
+  /** `keepHistory`: recarga el historial del mismo cliente sin borrarlo ni mostrar avisos. */
+  fetchCustomerPurchases: (document: string, options?: { keepHistory?: boolean }) => Promise<void>;
   createCustomer: (data: CustomerRequest) => Promise<void>;
   updateCustomer: (data: CustomerRequest) => Promise<void>;
   toggleCustomerStatus: (document: string, status: boolean) => Promise<void>;
@@ -38,7 +39,7 @@ export const createActionsSlice: StateCreator<
   [],
   [],
   CustomerActionsSlice
-> = (_, get) => ({
+> = (set, get) => ({
   fetchCustomers: async (params) => {
     const {
       setIsLoading,
@@ -109,21 +110,29 @@ export const createActionsSlice: StateCreator<
     }
   },
 
-  fetchCustomerPurchases: async (document) => {
+  fetchCustomerPurchases: async (document, { keepHistory = false } = {}) => {
     const { setIsLoading, setError, setCustomerPurchase } = get();
     const request = ++latestPurchasesRequest;
-    setCustomerPurchase(null);
+    if (!keepHistory) {
+      setCustomerPurchase(null);
+      set({ isHistoryOutdated: false });
+    }
     setIsLoading(true);
 
     try {
       const response = await CustomerService.getCustomerPurchase(document);
       if (request !== latestPurchasesRequest) return;
       setCustomerPurchase(response.data);
+      set({ isHistoryOutdated: false });
     } catch (error: any) {
       if (request !== latestPurchasesRequest) return;
       const message = error.message || "Failed to fetch customer purchases";
       setError(message);
-      toast.error(message);
+      if (keepHistory) {
+        set({ isHistoryOutdated: true });
+      } else {
+        toast.error(message);
+      }
     } finally {
       if (request === latestPurchasesRequest) setIsLoading(false);
     }

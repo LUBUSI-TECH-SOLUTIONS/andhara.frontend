@@ -51,3 +51,18 @@ test("un fallo atrasado no avisa ni corta la carga en curso", async () => {
   expect(store().isLoading).toBe(false);
   error.mockRestore();
 });
+
+test("una recarga atrasada que falla no marca el historial más reciente", async () => {
+  const release = holdPurchases();
+  const reload = store().fetchCustomerPurchases("A", { keepHistory: true });
+  const next = store().fetchCustomerPurchases("B");
+  await vi.waitFor(() => expect(Object.keys(release)).toHaveLength(2));
+
+  release.B(history(2));
+  await next;
+  release.A(HttpResponse.error());
+  await reload;
+
+  expect(store().isHistoryOutdated).toBe(false);
+  expect(store().customerPurchase?.historical_purchases).toBe(2);
+});
