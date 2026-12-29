@@ -26,6 +26,9 @@ export interface CustomerActionsSlice {
   fetchDiagnoses: () => Promise<void>;
 }
 
+// Solo cuenta la respuesta de la última consulta de historial
+let latestPurchasesRequest = 0;
+
 export const createActionsSlice: StateCreator<
   CustomerCoreSlice &
   CustomerFiltersSlice &
@@ -108,18 +111,21 @@ export const createActionsSlice: StateCreator<
 
   fetchCustomerPurchases: async (document) => {
     const { setIsLoading, setError, setCustomerPurchase } = get();
+    const request = ++latestPurchasesRequest;
     setCustomerPurchase(null);
     setIsLoading(true);
 
     try {
       const response = await CustomerService.getCustomerPurchase(document);
+      if (request !== latestPurchasesRequest) return;
       setCustomerPurchase(response.data);
     } catch (error: any) {
+      if (request !== latestPurchasesRequest) return;
       const message = error.message || "Failed to fetch customer purchases";
       setError(message);
       toast.error(message);
     } finally {
-      setIsLoading(false);
+      if (request === latestPurchasesRequest) setIsLoading(false);
     }
   },
 

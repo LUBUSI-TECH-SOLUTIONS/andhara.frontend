@@ -49,6 +49,14 @@ const expectToasts = async (text: string) => {
 
 const emptySale = { selectedProducts: [], activeTab: "details" };
 
+/** Deja la venta sin respuesta hasta llamar a la función devuelta. */
+const holdSale = () => {
+  let respond: (response: Response) => void = () => {};
+  const response = new Promise<Response>((resolve) => (respond = resolve));
+  server.use(http.post("*/v1/purchase/create", () => response));
+  return respond;
+};
+
 const expectedSale = {
   customer_document: "900000001",
   id_branch: IDS.bogota,
@@ -238,4 +246,54 @@ test("no muestra el historial de otro cliente", async () => {
   await user.click(await screen.findByRole("option", { name: /Luis Ejemplo/ }, { timeout: 4000 }));
   await expectToasts("No se pudo conectar con el servidor");
   expect(screen.queryByText(/Compra del/)).not.toBeInTheDocument();
+});
+
+test("una venta confirmada tras salir de la pantalla no mueve al usuario", async () => {
+  const { user, router } = renderApp("/nueva-compra");
+  await fillSale(user);
+  const respond = holdSale();
+  await user.click(screen.getByRole("button", { name: "Crear Venta" }));
+  await act(() => router.navigate("/clientes"));
+
+  respond(HttpResponse.json({}));
+  await expectToasts("Venta creada correctamente");
+  expect(router.state.location.pathname).toBe("/clientes");
+});
+
+const changeToLuis = async (user: UserEvent) => {
+  await user.click(screen.getByRole("tab", { name: "Detalle" }));
+  await user.type(screen.getByLabelText("Cliente"), "Luis");
+  await user.click(await screen.findByRole("option", { name: /Luis Ejemplo/ }, { timeout: 4000 }));
+};
+
+test("una venta confirmada tras cambiar de cliente no abandona la venta nueva", async () => {
+  const { user, router } = renderApp("/nueva-compra");
+  await fillSale(user);
+  const respond = holdSale();
+  await user.click(screen.getByRole("button", { name: "Crear Venta" }));
+  await changeToLuis(user);
+
+  respond(HttpResponse.json({}));
+  await expectToasts("Venta creada correctamente");
+  expect(router.state.location.pathname).toBe("/nueva-compra");
+  expect(screen.getByLabelText("Duración de Compra (días)")).toHaveValue(30);
+});
+
+test("una venta que falla tras cambiar de cliente no trae el historial anterior", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await fillSale(user);
+  const respond = holdSale();
+  await user.click(screen.getByRole("button", { name: "Crear Venta" }));
+  await changeToLuis(user);
+  const requested: (string | null)[] = [];
+  server.use(
+    http.get("*/v1/customer/purchases", ({ request }) => {
+      requested.push(new URL(request.url).searchParams.get("document"));
+    }),
+  );
+
+  respond(HttpResponse.error());
+  await expectToasts("No se pudo conectar con el servidor");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(requested).toEqual([]);
 });

@@ -60,3 +60,12 @@ test("un fallo se propaga con el motivo y conserva el carrito", async () => {
   expect(cart().selectedProducts).toHaveLength(1);
   expect(cart().isLoading).toBe(false);
 });
+
+test("al confirmarse una venta no vacía un carrito posterior", async () => {
+  cart().addOrUpdateProduct(IDS.crema);
+  const pending = cart().createPurchase({ ...sale, products: cart().selectedProducts });
+  cart().resetSale();
+  cart().addOrUpdateProduct("b");
+  await pending;
+  expect(cart().selectedProducts).toEqual([{ id_product: "b", unit_quantity: 1 }]);
+});

@@ -28,7 +28,8 @@ export const usePurchaseStore = create<saleSate>((set, get) => ({
     set({ isLoading: true });
     try {
       await purchaseService.createPurchase(data);
-      get().resetSale();
+      // El carrito puede ser ya el de otra venta
+      if (get().selectedProducts === data.products) get().resetSale();
       toast.success("Venta creada correctamente");
     } catch (error: any) {
       toast.error(error.message, { description: "Revisa el historial del cliente antes de repetir la venta" });

@@ -17,7 +17,7 @@ import { Separator } from "@/components/ui/separator"
 import { formatCurrency } from "@/lib/format"
 import { formaterDate } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { useNavigate } from "react-router-dom"
 
 
@@ -32,9 +32,13 @@ export const PurchasePage = () => {
     }
   }, [])
 
+  // Cambia cada vez que se abandona la venta actual
+  const currentSale = useRef({})
+
   // Vacía el carrito al cambiar de cliente y al salir de la pantalla
   useEffect(() => {
     return () => {
+      currentSale.current = {}
       resetSale()
     }
   }, [selectedCustomer?.customer_document])
@@ -64,6 +68,7 @@ export const PurchasePage = () => {
   const onSubmit = async (data: PurchaseFormValue) => {
     // Un segundo envío no debe sacar de la pantalla mientras el primero sigue en curso
     if (usePurchaseStore.getState().isLoading) return
+    const sale = currentSale.current
     try {
       const finalData: PurchaseRequest = {
         customer_document: selectedCustomer?.customer_document || "",
@@ -78,13 +83,15 @@ export const PurchasePage = () => {
         products: selectedProducts,
       }
       await createPurchase(finalData)
+      // Si la venta ya no está en pantalla, no tocar lo que se esté haciendo ahora
+      if (currentSale.current !== sale) return
 
       clearFilters()
       form.reset()
       navigate("/dashboard")
     } catch {
       // El aviso ya lo muestra createPurchase; el historial dice si la venta quedó registrada
-      if (selectedCustomer?.customer_document) {
+      if (currentSale.current === sale && selectedCustomer?.customer_document) {
         fetchCustomerPurchases(selectedCustomer.customer_document)
       }
     }
