@@ -6,18 +6,21 @@ import { CustomerDialog } from "@/features/customer/components/customerDialog"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { useAuthStore } from "@/app/stores/authStore"
 import { useCustomerStore } from "@/app/stores/customers/customerStore"
+import { customerManagementStore } from "@/app/stores/customerManagementStore"
 
 const MainLayout = () => {
   const { setLastActive } = useAuthStore()
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
   const isWaitingRef = useRef(false)
 
-  // Sin sesión, el diálogo de cliente se cierra: no debe reaparecer al volver a entrar
+  // Sin sesión, los diálogos se cierran: no deben reaparecer al volver a entrar
   useEffect(() => {
     return () => {
       const { closeNewDialog, closeEditDialog } = useCustomerStore.getState()
       closeNewDialog()
       closeEditDialog()
+      // Cierra el seguimiento y olvida el cliente que se estaba viendo
+      customerManagementStore.getState().setIsCloseManagement()
     }
   }, [])
 

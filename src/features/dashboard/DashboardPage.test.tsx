@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test } from "vitest";
+import { useAuthStore } from "@/app/stores/authStore";
 import { CREDENTIALS, db } from "@/test/db";
 import { expectToasts } from "@/test/expectToasts";
 import { renderApp } from "@/test/renderApp";
@@ -9,12 +10,16 @@ import { server } from "@/test/server";
 
 const SAVED = "Gestión de cliente actualizada correctamente";
 
-const openFollowUp = async (user: UserEvent, name: string) => {
+const openDetail = async (user: UserEvent, name: string) => {
   const row = (await screen.findByRole("cell", { name: new RegExp(name) })).closest("tr")!;
   await user.click(within(row).getByRole("button", { name: "Open menu" }));
   await user.click(await screen.findByRole("menuitem", { name: "Ver" }));
   // Espera los datos de ese cliente, no los de uno abierto antes
   await screen.findByRole("heading", { name });
+};
+
+const openFollowUp = async (user: UserEvent, name: string) => {
+  await openDetail(user, name);
   await user.click(screen.getByRole("button", { name: "Gestionar seguimiento" }));
 };
 
@@ -192,4 +197,22 @@ test("abrir el diálogo mientras cargan los diagnósticos no los pide otra vez",
   await user.click(await screen.findByRole("button", { name: "Agregar Diagnóstico" }));
 
   expect(requests).toBe(1);
+});
+
+test.each([
+  ["con el seguimiento abierto", openFollowUp],
+  ["con el detalle de un cliente", openDetail],
+])("si la sesión termina %s, nada de eso reaparece al volver a entrar", async (_, open) => {
+  const { user } = renderApp("/dashboard");
+  await open(user, "Ana Prueba");
+
+  await act(async () => useAuthStore.getState().logout());
+  await user.type(await screen.findByPlaceholderText("Correo"), CREDENTIALS.email);
+  await user.type(screen.getByPlaceholderText("Contraseña"), CREDENTIALS.password);
+  await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
+
+  expect(await screen.findByText("Aquí puedes gestionar tus ventas y clientes.")).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(await screen.findByRole("cell", { name: /Ana Prueba/ })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Ana Prueba" })).not.toBeInTheDocument();
 });

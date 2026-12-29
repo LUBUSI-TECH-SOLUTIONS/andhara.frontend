@@ -546,3 +546,27 @@ test.each([
   expect(await screen.findByText("Aquí puedes gestionar tus ventas y clientes.")).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
+
+test("volver a la venta con una edición abierta la cierra y carga el cliente de la venta", async () => {
+  const { user, router } = renderApp("/clientes", { history: ["/dashboard", "/nueva-compra/900000002"] });
+  await waitForCustomers();
+  await chooseAction(user, "900000001", "Editar");
+  await screen.findByRole("dialog", { name: "Editar Cliente" });
+
+  await act(() => router.navigate(-1));
+
+  expect(await screen.findByText("Nueva Venta Luis Ejemplo")).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(useCustomerStore.getState().selectedCustomer?.customer_document).toBe("900000002");
+});
+
+test("agregar venta desde la fila llega a la venta de ese cliente sin diálogos", async () => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+
+  await chooseAction(user, "900000001", "Agregar venta");
+
+  expect(await screen.findByText("Nueva Venta Ana Prueba")).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(useCustomerStore.getState().selectedCustomer?.customer_document).toBe("900000001");
+});
