@@ -1,7 +1,7 @@
 import { http, HttpResponse, type HttpHandler } from "msw";
 import type { Customer, CustomerRequest } from "@/features/customer/types/customerTypes";
 import type { PurchaseRequest } from "@/features/dashboard/types/purchaseTypes";
-import type { Product } from "@/features/products/types/productTypes";
+import type { Product } from "@/features/products";
 import { CREDENTIALS, dateFromToday, db, findBranch } from "./db";
 
 // API simulada: copia las formas de la API real.

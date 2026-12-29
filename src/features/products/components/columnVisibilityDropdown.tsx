@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import { PRODUCT_COLUMNS, useColumnVisibility } from "@/hooks/useColumnVisibility"
+import { PRODUCT_COLUMNS, useColumnVisibility } from "@/features/products/hooks/useColumnVisibility"
 import type { Table } from "@tanstack/react-table"
 import type { Product } from "@/features/products/types/productTypes"
 

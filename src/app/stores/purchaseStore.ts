@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { purchaseService } from "@/features/dashboard/service/purchaseService";
 import { ProductSelected, PurchaseRequest } from "@/features/dashboard/types/purchaseTypes";
+import { refreshProducts } from "@/features/products";
 import { toast } from "sonner";
 
 interface saleSate {
@@ -37,6 +38,8 @@ export const usePurchaseStore = create<saleSate>((set, get) => ({
       throw error;
     } finally {
       set({ isLoading: false });
+      // También si falla: sin respuesta no se sabe si la venta descontó el stock
+      refreshProducts();
     }
   },
 

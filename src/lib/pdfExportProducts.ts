@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf"
 import autoTable from "jspdf-autotable"
-import type { Product } from "@/features/products/types/productTypes" 
+import type { Product } from "@/features/products"
 import { formatCurrency, formatPercent } from "./format"
 
 export const exportToPdf = (products: Product[], title = "Productos Farmacéuticos") => {

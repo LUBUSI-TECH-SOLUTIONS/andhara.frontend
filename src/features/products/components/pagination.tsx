@@ -1,24 +1,33 @@
-import { useProductStore } from "@/app/stores/productStore"
-
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react"
 
-export const Pagination = () => {
-  const { pageIndex, pageSize, total, pageCount, setPageIndex, setPageSize, isLoading } = useProductStore()
+interface PaginationProps {
+  pageIndex: number
+  pageSize: number
+  total: number
+  pageCount: number
+  onPageChange: (pageIndex: number) => void
+  onPageSizeChange: (pageSize: number) => void
+  isLoading: boolean
+}
 
+export const Pagination = ({
+  pageIndex,
+  pageSize,
+  total,
+  pageCount,
+  onPageChange,
+  onPageSizeChange,
+  isLoading,
+}: PaginationProps) => {
   const currentPage = pageIndex + 1
   const fromItem = pageIndex * pageSize + 1
   const toItem = Math.min((pageIndex + 1) * pageSize, total)
 
   const handlePageChange = (page: number) => {
     if (page < 1 || page > pageCount || isLoading) return
-    setPageIndex(page - 1)
-  }
-
-  const handlePageSizeChange = (size: number) => {
-    if (isLoading) return
-    setPageSize(size)
+    onPageChange(page - 1)
   }
 
   return (
@@ -37,7 +46,7 @@ export const Pagination = () => {
           <p className="text-sm font-medium">Filas por página</p>
           <Select
             value={pageSize.toString()}
-            onValueChange={(value) => handlePageSizeChange(Number(value))}
+            onValueChange={(value) => onPageSizeChange(Number(value))}
             disabled={isLoading}
           >
             <SelectTrigger className="h-8 w-[70px]">

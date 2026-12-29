@@ -37,6 +37,7 @@ Los seis primeros se reprodujeron sobre `fcc06d0` con la API simulada. El 27 se 
 | 25 | Desactivar el último producto de la última página con el filtro "Activos" deja una página vacía | Se muestra la última página con datos | 3 y 5 |
 | 26 | La opción "IVA" del selector de columnas no hace nada | Muestra la columna IVA, oculta por defecto | 5 |
 | 27 | Si falla la carga de productos, Nueva venta dice "No hay productos disponibles" | Muestra el motivo y un botón "Reintentar" | 2 |
+| 28 | Vaciar el IVA o el descuento guarda 0 | Se rechaza con un mensaje | 5 |
 
 ## Review Focus
 

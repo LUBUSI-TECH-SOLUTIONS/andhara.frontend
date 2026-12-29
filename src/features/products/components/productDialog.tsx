@@ -1,10 +1,17 @@
-import { useEffect, useMemo } from "react";
+import { useRef } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { ProductService } from "@/features/products/services/productService";
-import type { StockInfo } from "@/features/products/types/productTypes";
+import {
+   useCreateProduct,
+   useUpdateProduct,
+} from "@/features/products/api/queries";
+import type { Product } from "@/features/products/types/productTypes";
+import {
+   toCreatePayload,
+   toUpdatePayload,
+} from "@/features/products/utils/productPayload";
+import { supplierOptions } from "@/features/products/utils/suppliers";
 import { BRANCHES } from "@/shared/static";
-import { useProductStore } from "@/app/stores/productStore";
 
 import { FormDescription } from "@/components/ui/form";
 import { Button } from "@/components/ui/button";
@@ -35,151 +42,88 @@ import {
 import {
    productsSchema,
    type ProductFormValues,
-} from "@/features/products/schema/productsShema";
+} from "@/features/products/schema/productSchema";
 import { Loader2 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 
-export const ProductDialog = () => {
-   const {
-      createProduct,
-      updateProduct,
-      isLoading,
-      selectedProduct,
-      editDialogOpen,
-      newProductDialogOpen,
-      closeEditDialog,
-      closeNewProductDialog,
-   } = useProductStore();
+interface ProductDialogProps {
+   /** Producto a editar, tal como estaba al abrir. `null` para crear. */
+   product: Product | null;
+   open: boolean;
+   onClose: () => void;
+}
 
-   const isEditing = !!selectedProduct;
-   const isOpen = editDialogOpen || newProductDialogOpen;
+const getDefaultValues = (product: Product | null): ProductFormValues => ({
+   id_product: product?.id_product,
+   product_name: product?.product_name ?? "",
+   product_description: product?.product_description ?? "",
+   purchase_price: product?.purchase_price.toString() ?? "0",
+   product_discount: product?.product_discount.toString() ?? "0",
+   sale_price: product?.sale_price?.toString() ?? "0",
+   // Hay productos sin IVA: si no tiene valor se propone 0. El 19 es solo para los nuevos
+   vat: product ? (product.vat ?? 0).toString() : "19",
+   product_state: product?.product_state ?? true,
+   id_supplier: product?.id_supplier ?? supplierOptions[0]?.id ?? "",
+   stock: BRANCHES.map(({ id_branch }) => ({
+      id_branch,
+      quantity:
+         product?.stock.find((item) => item.id_branch === id_branch)
+            ?.quantity ?? 0,
+   })),
+});
 
-   const handleOpenChange = (open: boolean) => {
-      if (!open) {
-         if (editDialogOpen) closeEditDialog();
-         if (newProductDialogOpen) closeNewProductDialog();
-      }
-   };
-
-   const supplierOptions = useMemo(
-      () => ProductService.getSupplierFilterOptions(),
-      []
-   );
+/** Cada apertura debe ser una instancia nueva (`key`): los valores iniciales se leen al montar. */
+export const ProductDialog = ({
+   product,
+   open,
+   onClose,
+}: ProductDialogProps) => {
+   const createProduct = useCreateProduct();
+   const updateProduct = useUpdateProduct();
+   const isSaving = createProduct.isPending || updateProduct.isPending;
+   // isPending llega con el siguiente render: un doble clic alcanzaría a enviar dos veces
+   const submitted = useRef(false);
 
    const form = useForm<ProductFormValues>({
       resolver: zodResolver(productsSchema),
-      defaultValues: {
-         product_name: "",
-         product_description: "",
-         purchase_price: "0",
-         product_discount: "0",
-         profit_margin: 0,
-         product_state: true,
-         sale_price: "0",
-         vat: "19",
-         id_supplier: supplierOptions.length > 0 ? supplierOptions[0].id : "",
-         stock: BRANCHES.map((branch) => ({
-            id_branch: branch.id_branch,
-            quantity: 0,
-         })),
-      },
+      defaultValues: getDefaultValues(product),
    });
 
-   useEffect(() => {
-      if (selectedProduct) {
-         const stockValues = BRANCHES.map((branch) => {
-            const stockItem = selectedProduct.stock.find(
-               (item) => item.id_branch === branch.id_branch
-            );
-            return {
-               id_branch: branch.id_branch,
-               quantity: stockItem ? stockItem.quantity : 0,
-            };
-         });
+   const onSubmit = (values: ProductFormValues) => {
+      if (submitted.current) return;
+      submitted.current = true;
 
-         form.reset({
-            id_product: selectedProduct.id_product,
-            product_name: selectedProduct.product_name,
-            product_description: selectedProduct.product_description,
-            purchase_price: selectedProduct.purchase_price.toString(),
-            product_discount: selectedProduct.product_discount.toString(),
-            sale_price: selectedProduct.sale_price?.toString() ?? "0",
-            profit_margin: selectedProduct.profit_margin ?? 0,
-            vat: selectedProduct.vat?.toString() ?? "19",
-            product_state: selectedProduct.product_state ?? true,
-            id_supplier:
-               selectedProduct.id_supplier ??
-               (supplierOptions.length > 0 ? supplierOptions[0].id : ""),
-            stock: stockValues,
-         });
+      const callbacks = {
+         onSuccess: onClose,
+         // Solo tras un fallo se puede volver a enviar
+         onError: () => {
+            submitted.current = false;
+         },
+      };
+
+      if (product) {
+         updateProduct.mutate(
+            {
+               id: product.id_product!,
+               product: toUpdatePayload(values, product),
+            },
+            callbacks
+         );
       } else {
-         form.reset({
-            product_name: "",
-            product_description: "",
-            purchase_price: "0",
-            product_discount: "0",
-            sale_price: "0",
-            vat: "19",
-            product_state: true,
-            id_supplier:
-               supplierOptions.length > 0 ? supplierOptions[0].id : "",
-            stock: BRANCHES.map((branch) => ({
-               id_branch: branch.id_branch,
-               quantity: 0,
-            })),
-         });
-      }
-   }, [selectedProduct, form, isOpen, supplierOptions]);
-
-   const onSubmit = async (data: ProductFormValues) => {
-      try {
-         const stock: StockInfo[] = data.stock.map((item) => ({
-            id_product: selectedProduct?.id_product || "",
-            id_branch: item.id_branch,
-            quantity: item.quantity,
-         }));
-
-         if (isEditing && selectedProduct) {
-            await updateProduct({
-               id_product: selectedProduct.id_product,
-               product_name: data.product_name,
-               product_description: data.product_description,
-               purchase_price: Number(data.purchase_price),
-               product_discount: Number(data.product_discount),
-               sale_price: Number(data.sale_price),
-               vat: Number(data.vat),
-               product_state: data.product_state,
-               id_supplier: data.id_supplier,
-               stock,
-            });
-         } else {
-            await createProduct({
-               product_name: data.product_name,
-               product_description: data.product_description,
-               purchase_price: Number(data.purchase_price),
-               product_discount: Number(data.product_discount),
-               sale_price: Number(data.sale_price),
-               vat: Number(data.vat),
-               product_state: data.product_state,
-               id_supplier: data.id_supplier,
-               stock,
-            });
-         }
-      } catch (error) {
-         console.error("Error al guardar el producto:", error);
+         createProduct.mutate(toCreatePayload(values), callbacks);
       }
    };
 
    return (
-      <Dialog open={isOpen} onOpenChange={handleOpenChange}>
+      <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
          <DialogContent className="sm:max-w-[900px] max-w-[900px]">
             <DialogHeader>
                <DialogTitle>
-                  {isEditing ? "Editar Producto" : "Nuevo Producto"}
+                  {product ? "Editar Producto" : "Nuevo Producto"}
                </DialogTitle>
                <DialogDescription>
-                  {isEditing
+                  {product
                      ? "Actualice los detalles del producto. Haga clic en guardar cuando termine."
                      : "Ingrese los detalles del nuevo producto. Haga clic en guardar cuando termine."}
                </DialogDescription>
@@ -188,7 +132,7 @@ export const ProductDialog = () => {
                <form
                   onSubmit={form.handleSubmit(onSubmit)}
                   className="space-y-4">
-                  {isEditing && selectedProduct && (
+                  {product && (
                      <FormField
                         control={form.control}
                         name="id_product"
@@ -199,7 +143,7 @@ export const ProductDialog = () => {
                                  <Input
                                     {...field}
                                     disabled
-                                    value={selectedProduct.id_product}
+                                    value={product.id_product}
                                  />
                               </FormControl>
                            </FormItem>
@@ -397,8 +341,8 @@ export const ProductDialog = () => {
                      ))}
                   </div>
                   <DialogFooter>
-                     <Button type="submit" disabled={isLoading}>
-                        {isLoading && (
+                     <Button type="submit" disabled={isSaving}>
+                        {isSaving && (
                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         )}
                         Guardar cambios
