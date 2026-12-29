@@ -342,3 +342,45 @@ test("no deja cambiar de página mientras carga", async () => {
   expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
   expect(nextButton()).toBeDisabled();
 });
+
+const rowOf = (document: string) => within(screen.getByText(document).closest("tr")!);
+const chooseAction = async (user: UserEvent, document: string, action: string) => {
+  await user.click(rowOf(document).getByRole("button", { name: "Abrir menú" }));
+  await user.click(await screen.findByRole("menuitem", { name: action }));
+};
+
+const save = (user: UserEvent) => user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+test.each([
+  ["Escape", (user: UserEvent) => user.keyboard("{Escape}")],
+  ["la X", (user: UserEvent) => user.click(screen.getByRole("button", { name: "Close" }))],
+  ["guardar", save],
+])("al cerrar con %s la edición abierta desde la fila, la página sigue activa", async (_, close) => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await chooseAction(user, "900000001", "Editar");
+  await screen.findByRole("dialog");
+
+  await close(user);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+  expect(document.body.style.pointerEvents).not.toBe("none");
+  await user.click(screen.getByRole("button", { name: "Nuevo cliente" }));
+  expect(await screen.findByRole("dialog", { name: "Crear Cliente" })).toBeInTheDocument();
+});
+
+test("con teclado, la edición recibe el foco y la página sigue activa al cerrarla", async () => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  rowOf("900000001").getByRole("button", { name: "Abrir menú" }).focus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(screen.getByRole("menuitem", { name: "Editar" })).toHaveFocus());
+  await user.keyboard("{Enter}");
+
+  const dialog = await screen.findByRole("dialog", { name: "Editar Cliente" });
+  expect(dialog).toContainElement(document.activeElement as HTMLElement);
+  await user.keyboard("{Escape}");
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(document.body.style.pointerEvents).not.toBe("none");
+});
