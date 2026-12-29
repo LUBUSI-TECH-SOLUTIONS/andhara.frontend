@@ -57,7 +57,7 @@ export const productsSchema = z.object({
     message: "El precio de venta debe ser un número válido entre 1 y 1000000",
   }),
   profit_margin: z.number().optional(),
-  vat: percentSchema("El IVA es requerido", "El IVA debe estar entre 0 y 100"),
+  vat: percentSchema("El IVA es requerido. Escribe 0 si el producto no tiene IVA", "El IVA debe estar entre 0 y 100"),
 
   product_state: z.boolean().default(true).optional(),
 

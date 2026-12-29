@@ -36,8 +36,8 @@ test.each([
 });
 
 test.each([
-  ["vat", "", "El IVA es requerido"],
-  ["vat", "  ", "El IVA es requerido"],
+  ["vat", "", "El IVA es requerido. Escribe 0 si el producto no tiene IVA"],
+  ["vat", "  ", "El IVA es requerido. Escribe 0 si el producto no tiene IVA"],
   ["product_discount", "", "El descuento es requerido"],
   ["product_discount", "  ", "El descuento es requerido"],
 ])("rechaza %s vacío (%j)", (field, value, message) => {

@@ -23,3 +23,13 @@ test("sin IVA informado cuenta como 0", () => {
   expect(getSaleTotals(products, [{ id_product: IDS.crema, unit_quantity: 1 }], 0))
     .toEqual({ subtotal: 10000, vat: 0, delivery: 0, total: 10000 });
 });
+
+test("una venta solo con productos sin IVA suma el subtotal y el envío", () => {
+  const products = [
+    { ...db.products[0], sale_price: 10000, vat: 0 },
+    { ...db.products[1], sale_price: 8000, vat: undefined },
+  ];
+  const selected = [{ id_product: IDS.crema, unit_quantity: 2 }, { id_product: IDS.jabon, unit_quantity: 1 }];
+  expect(getSaleTotals(products, selected, 5000))
+    .toEqual({ subtotal: 28000, vat: 0, delivery: 5000, total: 33000 });
+});

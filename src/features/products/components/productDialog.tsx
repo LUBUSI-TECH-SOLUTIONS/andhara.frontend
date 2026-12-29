@@ -61,7 +61,8 @@ const getDefaultValues = (product: Product | null): ProductFormValues => ({
    purchase_price: product?.purchase_price.toString() ?? "0",
    product_discount: product?.product_discount.toString() ?? "0",
    sale_price: product?.sale_price?.toString() ?? "0",
-   vat: product?.vat?.toString() ?? "19",
+   // Hay productos sin IVA: si no tiene valor se propone 0. El 19 es solo para los nuevos
+   vat: product ? (product.vat ?? 0).toString() : "19",
    product_state: product?.product_state ?? true,
    id_supplier: product?.id_supplier ?? supplierOptions[0]?.id ?? "",
    stock: BRANCHES.map(({ id_branch }) => ({

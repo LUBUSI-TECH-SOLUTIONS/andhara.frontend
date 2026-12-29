@@ -167,8 +167,33 @@ test("un IVA vacío no se guarda", async () => {
   await openMenu(user, "Crema Demo", "Editar");
   await fill(user, "IVA (%)", "");
   await save(user);
-  expect(await screen.findByText("El IVA es requerido")).toBeInTheDocument();
+  expect(await screen.findByText("El IVA es requerido. Escribe 0 si el producto no tiene IVA")).toBeInTheDocument();
   expect(db.products[0].vat).toBe(19);
+});
+
+test("un producto nuevo propone 19 de IVA y se puede crear con 0", async () => {
+  const { user } = renderApp("/productos");
+  await openNew(user);
+  expect(screen.getByLabelText("IVA (%)")).toHaveValue(19);
+  await fillGel(user);
+  await fill(user, "IVA (%)", "0");
+  await save(user);
+  await dialogClosed();
+  expect(db.products[2].vat).toBe(0);
+});
+
+test.each([
+  ["0", 0],
+  ["sin valor", undefined],
+])("editar el nombre de un producto con IVA %s guarda 0", async (_, vat) => {
+  db.products[0].vat = vat;
+  const { user } = renderApp("/productos");
+  await openMenu(user, "Crema Demo", "Editar");
+  expect(screen.getByLabelText("IVA (%)")).toHaveValue(0);
+  await fill(user, "Nombre", "Crema Nueva");
+  await save(user);
+  await dialogClosed();
+  expect(db.products[0]).toMatchObject({ product_name: "Crema Nueva", vat: 0 });
 });
 
 test("crear confirma con un solo aviso", async () => {
