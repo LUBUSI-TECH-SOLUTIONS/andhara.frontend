@@ -21,6 +21,8 @@ import { useEffect, useRef } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { toast } from "sonner"
 import { CustomerService } from "@/features/customer/services/customerService"
+import type { Customer } from "@/features/customer/types/customerTypes"
+import { isSaleCustomer, useSaleCustomer } from "./hooks/useSaleCustomer"
 
 
 export const PurchasePage = () => {
@@ -28,6 +30,7 @@ export const PurchasePage = () => {
   const { selectedCustomer, setSelectedCustomer, fetchCustomerPurchases, customerPurchase, isHistoryOutdated, clearSelectedCustomer } = useCustomerStore()
   const navigate = useNavigate()
   const { customer_document: urlDocument } = useParams()
+  const saleCustomer = useSaleCustomer()
 
   useEffect(() => {
     return () => {
@@ -35,20 +38,26 @@ export const PurchasePage = () => {
     }
   }, [])
 
-  // La URL manda: carga su cliente cuando no es el seleccionado
+  // Elección hecha en la búsqueda cuya URL aún no se actualiza
+  const pendingChoice = useRef<{ customer: Customer; from: string | undefined } | null>(null)
+
+  const chooseCustomer = (customer: Customer) => {
+    pendingChoice.current = { customer, from: urlDocument }
+    setSelectedCustomer(customer)
+    navigate(`/nueva-compra/${encodeURIComponent(customer.customer_document)}`, { replace: true })
+  }
+
+  // La URL manda: carga su cliente siempre que el seleccionado no sirva para esta venta
   useEffect(() => {
-    const selected = useCustomerStore.getState().selectedCustomer
-    if (selected?.customer_document === urlDocument) return
-    // La venta de otro cliente no puede quedar bajo esta URL
-    clearSelectedCustomer()
-    if (!urlDocument) return
+    const choice = pendingChoice.current
+    if (choice && choice.customer === selectedCustomer && choice.from === urlDocument) return
+    pendingChoice.current = null
+    if (!urlDocument || isSaleCustomer(selectedCustomer, urlDocument)) return
 
     let ignore = false
-    // Tampoco se reemplaza al cliente que se haya elegido mientras tanto
-    const isStale = () => ignore || useCustomerStore.getState().selectedCustomer !== null
     CustomerService.findByDocument(urlDocument)
       .then((customer) => {
-        if (isStale()) return
+        if (ignore) return
         if (!customer) {
           toast.error(`No se encontró un cliente con el documento ${urlDocument}`)
         } else if (!customer.customer_state) {
@@ -58,12 +67,12 @@ export const PurchasePage = () => {
         }
       })
       .catch((error) => {
-        if (!isStale()) toast.error(error.message)
+        if (!ignore) toast.error(error.message)
       })
     return () => {
       ignore = true
     }
-  }, [urlDocument])
+  }, [urlDocument, selectedCustomer])
 
   // Cambia cada vez que se abandona la venta actual
   const currentSale = useRef({})
@@ -74,7 +83,7 @@ export const PurchasePage = () => {
       currentSale.current = {}
       resetSale()
     }
-  }, [selectedCustomer?.customer_document])
+  }, [saleCustomer?.customer_document])
 
   const form = useForm<PurchaseFormValue>({
     resolver: zodResolver(purchaseSchema),
@@ -90,22 +99,23 @@ export const PurchasePage = () => {
     mode: "onChange",
   })
 
-  const isSelectCustomer = selectedCustomer?.branch.id_branch ? false : true
+  const isSelectCustomer = saleCustomer?.branch.id_branch ? false : true
 
   useEffect(() => {
-    if (selectedCustomer?.customer_document) {
-      fetchCustomerPurchases(selectedCustomer.customer_document)
+    if (saleCustomer?.customer_document) {
+      fetchCustomerPurchases(saleCustomer.customer_document)
     }
-  }, [selectedCustomer])
+  }, [saleCustomer])
 
   const onSubmit = async (data: PurchaseFormValue) => {
     // Un segundo envío no debe sacar de la pantalla mientras el primero sigue en curso
     if (usePurchaseStore.getState().isLoading) return
+    if (!saleCustomer) return
     const sale = currentSale.current
     try {
       const finalData: PurchaseRequest = {
-        customer_document: selectedCustomer?.customer_document || "",
-        id_branch: selectedCustomer?.branch.id_branch || "",
+        customer_document: saleCustomer.customer_document,
+        id_branch: saleCustomer.branch.id_branch,
         purchase_duration: Number(data.purchase_duration),
         payment_type: data.payment_type,
         payment_status: data.payment_status,
@@ -123,8 +133,8 @@ export const PurchasePage = () => {
       navigate("/dashboard")
     } catch {
       // El aviso ya lo muestra createPurchase; el historial dice si la venta quedó registrada
-      if (currentSale.current === sale && selectedCustomer?.customer_document) {
-        fetchCustomerPurchases(selectedCustomer.customer_document, { keepHistory: true })
+      if (currentSale.current === sale) {
+        fetchCustomerPurchases(saleCustomer.customer_document, { keepHistory: true })
       }
     }
   }
@@ -144,7 +154,7 @@ export const PurchasePage = () => {
           <div className="flex items-center gap-2">
             <ShoppingCart className="h-5 w-5 text-slate-700" />
             <CardTitle className="text-xl font-semibold text-slate-800 dark:text-slate-200">
-              Nueva Venta {selectedCustomer ? selectedCustomer.customer_first_name + " " + selectedCustomer.customer_last_name : ""}</CardTitle>
+              Nueva Venta {saleCustomer ? saleCustomer.customer_first_name + " " + saleCustomer.customer_last_name : ""}</CardTitle>
           </div>
           <CardDescription>Crear una nueva venta con detalles de cliente y productos</CardDescription>
         </CardHeader>
@@ -159,7 +169,7 @@ export const PurchasePage = () => {
               <form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)}>
                 <ScrollArea className="overflow-auto">
                   <TabsContent value="details">
-                    <PurchaseFormDetails />
+                    <PurchaseFormDetails onSelectCustomer={chooseCustomer} />
                   </TabsContent>
                   <TabsContent value="products">
                     <PurchaseFormProducts />
@@ -171,7 +181,7 @@ export const PurchasePage = () => {
                       className="w-full mt-4"
                       disabled={
                         !form.formState.isValid
-                        || !selectedCustomer
+                        || !saleCustomer
                         || selectedProducts.length === 0
                         || isLoading
                       }>
@@ -182,7 +192,7 @@ export const PurchasePage = () => {
               </form>
             </Form>
           </Tabs>
-          {selectedCustomer ? (
+          {saleCustomer ? (
             <div className="col-span-1 mx-2 border-dashed border-primary/30">
               <ScrollArea className="h-[600px] border p-4 rounded-md">
                 <div className="space-y-6">

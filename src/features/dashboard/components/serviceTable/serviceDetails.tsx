@@ -69,10 +69,11 @@ export const ServiceDetails = () => {
             <MessageCircle />
           </Button>
           <Button 
-            onClick={() => navigate(`/nueva-compra/${selectedService.customer.customer_document}`)}
+            onClick={() => navigate(`/nueva-compra/${encodeURIComponent(selectedService.customer.customer_document)}`)}
             className="rounded-full" 
             variant="default" 
-            size="icon">
+            size="icon"
+            aria-label="Agregar venta">
             <ShoppingCart />
           </Button>
         </div>

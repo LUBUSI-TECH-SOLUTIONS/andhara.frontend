@@ -18,6 +18,9 @@ export interface CustomerDialogSlice {
   closePurchaseSheet: () => void;
 }
 
+// Cerrar la hoja o pedir otra descarta la que siga esperando su historial
+let latestSheetRequest = 0;
+
 export const createDialogSlice: StateCreator<
   CustomerDialogSlice & 
   CustomerCoreSlice & 
@@ -46,22 +49,14 @@ export const createDialogSlice: StateCreator<
   },
 
   openPurchaseSheet: async (customer) => {
-    const { setSelectedCustomer, fetchCustomerPurchases, setIsLoading, setError } = get();
-    setIsLoading(true);
-    try{
-      await fetchCustomerPurchases(customer.customer_document);
-    }catch (error: any) {
-      setError(error.message || "Error al cargar las compras del cliente");
-    }finally {
-      setIsLoading(false);
-    }
-    set({ isPurchaseSheetOpen: true })
-    setSelectedCustomer(customer);
+    const request = ++latestSheetRequest;
+    // Muestra sus propios avisos y nunca rechaza
+    await get().fetchCustomerPurchases(customer.customer_document);
+    if (request === latestSheetRequest) set({ isPurchaseSheetOpen: true });
   },
-  
+
   closePurchaseSheet: () => {
-    const { setSelectedCustomer } = get();
-    set({ isPurchaseSheetOpen: false })
-    setSelectedCustomer(null);
+    latestSheetRequest++;
+    set({ isPurchaseSheetOpen: false });
   }
 })

@@ -1,5 +1,5 @@
 import { useFormContext } from "react-hook-form"
-import { useCustomerStore } from "@/app/stores/customers/customerStore"
+import { useSaleCustomer } from "@/features/newPurchase/hooks/useSaleCustomer"
 import { usePurchaseStore } from "@/app/stores/purchaseStore"
 import { useProductStore } from "@/app/stores/productStore"
 import { formatCurrency } from "@/lib/format"
@@ -10,7 +10,7 @@ import { CheckCircle, CreditCard, Truck, User } from "lucide-react"
 import { getSaleTotals } from "@/features/newPurchase/utils/sale"
 
 export const PurchaseSumary = () => {
-  const { selectedCustomer } = useCustomerStore()
+  const saleCustomer = useSaleCustomer()
   const { watch } = useFormContext<PurchaseFormValue>()
   const { allProducts } = useProductStore()
   const { selectedProducts } = usePurchaseStore()
@@ -42,11 +42,11 @@ export const PurchaseSumary = () => {
               <div className="space-y-2 text-sm">
                 <div className="grid grid-cols-2 gap-1">
                   <span className="text-slate-600 font-semibold">Cliente:</span>
-                  <span>{selectedCustomer?.customer_first_name} {selectedCustomer?.customer_last_name}</span>
+                  <span>{saleCustomer?.customer_first_name} {saleCustomer?.customer_last_name}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-1">
                   <span className="text-slate-600 font-semibold">Sucursal:</span>
-                  <span>{selectedCustomer?.branch.branch_name}</span>
+                  <span>{saleCustomer?.branch.branch_name}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-1">
                   <span className="text-slate-600 font-semibold">Duración:</span>

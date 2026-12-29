@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useCustomerStore } from "@/app/stores/customers/customerStore";
 import { formaterDate } from "@/lib/utils";
 import { formatCurrency } from "@/lib/format";
@@ -15,6 +16,9 @@ export const CustomerSheet = () => {
   const { isPurchaseSheetOpen, customerPurchase, closePurchaseSheet, isLoading } = useCustomerStore()
 
   const isOpen = isPurchaseSheetOpen
+
+  // Al salir de la pantalla también se descarta la hoja que esté por abrirse
+  useEffect(() => closePurchaseSheet, [closePurchaseSheet])
 
   const handleOpenChange = (open: boolean) => {
     if (!open) closePurchaseSheet()

@@ -46,7 +46,7 @@ export const CustomerActions = ({row}: CustomerActionsProps) => {
         </DropdownMenuItem>
         <DropdownMenuItem
           disabled={!customer.customer_state}
-          onClick={() => navigate(`/nueva-compra/${customer.customer_document}`)}>
+          onClick={() => navigate(`/nueva-compra/${encodeURIComponent(customer.customer_document)}`)}>
           <ShoppingCart className="mr-2 h-4 w-4" />
           Agregar venta
         </DropdownMenuItem>

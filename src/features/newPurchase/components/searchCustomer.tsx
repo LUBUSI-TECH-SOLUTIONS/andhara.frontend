@@ -1,7 +1,5 @@
 import { useState } from "react"
-import { useNavigate } from "react-router-dom"
 import type { Customer } from "@/features/customer/types/customerTypes"
-import { useCustomerStore } from "@/app/stores/customers/customerStore"
 import { useCustomerSearch } from "@/features/newPurchase/hooks/useCustomerSearch"
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from "@/components/ui/command"
 import { Input } from "@/components/ui/input"
@@ -12,22 +10,21 @@ import { Separator } from "@/components/ui/separator"
 import { Loader2, User } from "lucide-react"
 
 interface SearchCustomerProps {
+  onSelect: (customer: Customer) => void
   placeholder?: string
 }
 
 export function SearchCustomer({
+  onSelect,
   placeholder = "Buscar cliente...",
 }: SearchCustomerProps) {
   const [inputValue, setInputValue] = useState("")
   const [isFocused, setIsFocused] = useState(false)
 
-  const { setSelectedCustomer } = useCustomerStore()
   const { customers, isLoading } = useCustomerSearch(inputValue)
-  const navigate = useNavigate()
 
   const handleSelect = (customer: Customer) => {
-    setSelectedCustomer(customer)
-    navigate(`/nueva-compra/${encodeURIComponent(customer.customer_document)}`, { replace: true })
+    onSelect(customer)
     setIsFocused(false)
   }
 

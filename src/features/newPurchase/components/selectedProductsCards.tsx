@@ -2,7 +2,7 @@ import { useFormContext } from "react-hook-form"
 import { PurchaseFormValue } from "@/features/dashboard/schema/purchaseSchema"
 import { formatCurrency } from "@/lib/format"
 import { useProductStore } from "@/app/stores/productStore"
-import { useCustomerStore } from "@/app/stores/customers/customerStore"
+import { useSaleCustomer } from "@/features/newPurchase/hooks/useSaleCustomer"
 import { getBranchStock, getSaleTotals } from "@/features/newPurchase/utils/sale"
 import { usePurchaseStore } from "@/app/stores/purchaseStore"
 import { Card, CardContent } from "@/components/ui/card"
@@ -13,7 +13,7 @@ import { MinusCircle, PlusCircle, X } from "lucide-react"
 export const SelectedProdcutsCard = () => {
 
   const { allProducts } = useProductStore()
-  const { selectedCustomer } = useCustomerStore()
+  const saleCustomer = useSaleCustomer()
   const { watch } = useFormContext<PurchaseFormValue>()
   const { addOrUpdateProduct, removeUnitFromProduct, selectedProducts, removeProductCompletely } = usePurchaseStore()
 
@@ -52,7 +52,7 @@ export const SelectedProdcutsCard = () => {
       ) : (
         <div className="space-y-2 mr-2">
           {selectedDetails.map((product) => {
-            const stock = product ? getBranchStock(product, selectedCustomer?.branch.id_branch) : 0
+            const stock = product ? getBranchStock(product, saleCustomer?.branch.id_branch) : 0
 
             return (
               <Card key={product?.id_product}>

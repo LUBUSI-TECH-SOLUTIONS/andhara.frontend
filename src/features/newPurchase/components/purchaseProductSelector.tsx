@@ -1,5 +1,5 @@
 import { useEffect } from "react"
-import { useCustomerStore } from "@/app/stores/customers/customerStore"
+import { useSaleCustomer } from "@/features/newPurchase/hooks/useSaleCustomer"
 import { useProductStore } from "@/app/stores/productStore"
 import { formatCurrency } from "@/lib/format"
 import { usePurchaseStore } from "@/app/stores/purchaseStore"
@@ -11,7 +11,7 @@ import { SelectedProdcutsCard } from "@/features/newPurchase/components/selected
 import { getBranchStock } from "@/features/newPurchase/utils/sale"
 
 export const PurchaseFormProducts = () => {
-  const { selectedCustomer } = useCustomerStore()
+  const saleCustomer = useSaleCustomer()
   const { fetchProducts, allProducts, isLoading } = useProductStore()
   const { addOrUpdateProduct, removeUnitFromProduct, selectedProducts, resetSale, setActiveTab } = usePurchaseStore()
 
@@ -19,7 +19,7 @@ export const PurchaseFormProducts = () => {
     setActiveTab("summary")
   }
 
-  const selectedBranch = selectedCustomer?.branch.id_branch
+  const selectedBranch = saleCustomer?.branch.id_branch
 
   const activeProducts = allProducts.filter((p) => p.product_state !== false)
 
@@ -36,7 +36,7 @@ export const PurchaseFormProducts = () => {
         <div>
           <h3 className="text-sm font-medium mb-2 flex items-center gap-2">
             <Package className="h-4 w-4 text-slate-600 dark:text-slate-400" />
-            Productos Disponibles en {selectedCustomer?.branch.branch_name}
+            Productos Disponibles en {saleCustomer?.branch.branch_name}
           </h3>
           <div className="border rounded-md overflow-hidden">
             <Table>
