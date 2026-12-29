@@ -3,12 +3,12 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
+import { queryClient } from "@/app/queryClient";
 import { useAuthStore } from "@/app/stores/authStore";
 import { customerManagementStore } from "@/app/stores/customerManagementStore";
 import { useCustomerStore } from "@/app/stores/customers/customerStore";
 import { useDashboardStore } from "@/app/stores/dashboardStore";
 import { incomesStore } from "@/app/stores/dashboard_detail/dashboardDetailStore";
-import { useProductStore } from "@/app/stores/productStore";
 import { usePurchaseStore } from "@/app/stores/purchaseStore";
 import { useRegisterStore } from "@/app/stores/registerStore";
 import { resetDb } from "./db";
@@ -47,7 +47,6 @@ Element.prototype.releasePointerCapture = () => {};
 const resetStores = () => {
   useAuthStore.setState(useAuthStore.getInitialState(), true);
   useCustomerStore.setState(useCustomerStore.getInitialState(), true);
-  useProductStore.setState(useProductStore.getInitialState(), true);
   usePurchaseStore.setState(usePurchaseStore.getInitialState(), true);
   useRegisterStore.setState(useRegisterStore.getInitialState(), true);
   useDashboardStore.setState(useDashboardStore.getInitialState(), true);
@@ -64,6 +63,7 @@ afterEach(() => {
   resetDb();
   localStorage.clear();
   resetStores();
+  queryClient.clear();
 });
 
 afterAll(() => server.close());

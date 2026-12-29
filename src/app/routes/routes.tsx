@@ -7,7 +7,7 @@ import AuthPage from "@/features/auth/AuthPage.tsx";
 import { ProtectedRoute } from "@/shared/protectedRoute";
 import MainLayout from "@/app/layout/MainLayout.tsx";
 import CustomerPage from '@/features/customer/customerPage.tsx'; 
-import ProductsPage from '@/features/products/ProductsPage.tsx';
+import { ProductsPage } from '@/features/products';
 import { PurchasePage } from '@/features/newPurchase/PurchasePage';
 import RegisterForm from '@/features/auth/components/RegisterForm';
 import { DashboardDetailPage } from '@/features/dashboardDetail/dashboardDetailPage';

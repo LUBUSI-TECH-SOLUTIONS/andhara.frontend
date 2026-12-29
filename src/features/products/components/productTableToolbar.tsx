@@ -1,19 +1,19 @@
-import { useProductStore } from "@/app/stores/productStore" 
-import { Product } from "@/features/products/types/productTypes"
+import type { Product } from "@/features/products/types/productTypes"
 
 import { Button } from "@/components/ui/button"
 import type { Table } from "@tanstack/react-table"
 import { Plus } from "lucide-react"
 import { ColumnVisibilityDropdown } from "@/features/products/components/columnVisibilityDropdown"
-import { ColumnVisibilityModal } from "@/features/products/components/columnVisibilitymodal"
+import { ColumnVisibilityModal } from "@/features/products/components/columnVisibilityModal"
 import { useIsMobile } from "@/hooks/use-mobile"
 
 interface ProductTableToolbarProps {
   table: Table<Product>
+  onNew: () => void
+  isLoading: boolean
 }
 
-export const ProductTableToolbar =({ table }: ProductTableToolbarProps) =>{
-  const { isLoading, openNewProductDialog } = useProductStore()
+export const ProductTableToolbar = ({ table, onNew, isLoading }: ProductTableToolbarProps) => {
   const isMobile = useIsMobile()
 
   return (
@@ -22,7 +22,7 @@ export const ProductTableToolbar =({ table }: ProductTableToolbarProps) =>{
         {isMobile ? <ColumnVisibilityModal table={table} /> : <ColumnVisibilityDropdown table={table} />}
       </div>
       <div className="flex space-x-2">
-        <Button onClick={openNewProductDialog} disabled={isLoading}>
+        <Button onClick={onNew} disabled={isLoading}>
           <Plus className="mr-2 h-4 w-4" />
           Nuevo Producto
         </Button>

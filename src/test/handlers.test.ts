@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import type { PurchaseRequest } from "@/features/dashboard/types/purchaseTypes";
+import type { Product } from "@/features/products";
 import { db, IDS } from "./db";
 
 test.each(["/v1/ruta-nueva", "/v2/ruta-nueva"])("bloquea %s en cualquier servidor", async (path) => {
@@ -56,4 +57,39 @@ test("rechaza un saldo negativo", async () => {
     body: { detail: "400: Remaining balance cannot be negative" },
   });
   expect(db.purchases).toEqual([]);
+});
+
+const updateProduct = async (changes: Partial<Product>) => {
+  const response = await fetch(`http://api.test/v1/product/update-product/${IDS.crema}`, {
+    method: "PUT",
+    body: JSON.stringify({ product_name: "Crema Nueva", ...changes }),
+  });
+  return { status: response.status, body: await response.json() };
+};
+
+const stockByBranch = () =>
+  Object.fromEntries(db.products[0].stock.map((s) => [s.id_branch, s.quantity]));
+
+test("al editar un producto, el stock enviado se combina por sede", async () => {
+  const before = stockByBranch();
+  const { status } = await updateProduct({ stock: [{ id_branch: IDS.bogota, quantity: 9 }] });
+  expect(status).toBe(200);
+  expect(db.products[0].stock).toHaveLength(3);
+  expect(stockByBranch()).toEqual({ ...before, [IDS.bogota]: 9 });
+});
+
+test("al editar un producto sin stock, ninguna sede cambia", async () => {
+  const before = stockByBranch();
+  await updateProduct({});
+  expect(db.products[0].product_name).toBe("Crema Nueva");
+  expect(stockByBranch()).toEqual(before);
+});
+
+test("rechaza una lista de stock vacía sin guardar nada", async () => {
+  expect(await updateProduct({ stock: [] })).toEqual({
+    status: 400,
+    body: { detail: "La lista de stock no puede estar vacía." },
+  });
+  expect(db.products[0].product_name).toBe("Crema Demo");
+  expect(db.products[0].stock).toHaveLength(3);
 });

@@ -6,18 +6,19 @@ import type { Product } from "@/features/products/types/productTypes"
 import { Button } from "@/components/ui/button"
 import { ProductActions } from "@/features/products/components/productActions"
 import { Badge } from "@/components/ui/badge"
-import { StockDropdown } from "@/features/products/components/stockDropdwon"
-import { ProductService } from "@/features/products/services/productService"
+import { StockDropdown } from "@/features/products/components/stockDropdown"
+import { getSupplierName } from "@/features/products/utils/suppliers"
 import { ArrowUpDown, CheckCircle, XCircle } from "lucide-react"
 
 interface ColumnOptions {
-  onSort: (field: string) => void
   sort?: SortOption
+  onSort: (field: string) => void
+  onEdit: (product: Product) => void
+  onToggle: (product: Product) => void
   isLoading: boolean
 }
 
-export const getColumns = ({ onSort, sort, isLoading }:
-   ColumnOptions): ColumnDef<Product>[] => {
+export const getColumns = ({ sort, onSort, onEdit, onToggle, isLoading }: ColumnOptions): ColumnDef<Product>[] => {
   const handleSort = (field: string) => {
     if (isLoading) return
     onSort(field)
@@ -80,7 +81,7 @@ export const getColumns = ({ onSort, sort, isLoading }:
       ),
       cell: ({ row }) => {
         const supplierId = row.getValue("id_supplier") as string
-        return <div>{ProductService.getSupplierName(supplierId)}</div>
+        return <div>{getSupplierName(supplierId)}</div>
       },
       filterFn: (row, id, value) => {
         return value.includes(row.getValue(id))
@@ -149,6 +150,14 @@ export const getColumns = ({ onSort, sort, isLoading }:
       },
     },
     {
+      accessorKey: "vat",
+      header: "IVA",
+      cell: ({ row }) => {
+        const { vat } = row.original
+        return <div className="text-right">{vat == null ? "-" : formatPercent(vat)}</div>
+      },
+    },
+    {
       accessorKey: "product_state",
       header: () => (
         <Button variant="ghost" onClick={() => handleSort("product_state")} disabled={isLoading}>
@@ -177,7 +186,7 @@ export const getColumns = ({ onSort, sort, isLoading }:
     },
     {
       id: "actions",
-      cell: ({ row }) => <ProductActions row={row} />,
+      cell: ({ row }) => <ProductActions product={row.original} onEdit={onEdit} onToggle={onToggle} />,
     },
   ]
 }

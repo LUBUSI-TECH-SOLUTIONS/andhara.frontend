@@ -1,5 +1,5 @@
 import { ProductSelected } from "@/features/dashboard/types/purchaseTypes"
-import { Product } from "@/features/products/types/productTypes"
+import type { Product } from "@/features/products"
 
 export interface SaleTotals {
   subtotal: number

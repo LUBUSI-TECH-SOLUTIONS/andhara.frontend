@@ -17,7 +17,7 @@ import type { Product } from "@/features/products/types/productTypes";
 import {
    PRODUCT_COLUMNS,
    useColumnVisibility,
-} from "@/hooks/useColumnVisibility";
+} from "@/features/products/hooks/useColumnVisibility";
 import { Badge } from "@/components/ui/badge";
 
 interface ColumnVisibilityModalProps {

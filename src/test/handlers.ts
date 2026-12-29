@@ -1,7 +1,7 @@
 import { http, HttpResponse, type HttpHandler } from "msw";
 import type { Customer, CustomerRequest } from "@/features/customer/types/customerTypes";
 import type { PurchaseRequest } from "@/features/dashboard/types/purchaseTypes";
-import type { Product } from "@/features/products/types/productTypes";
+import type { Product } from "@/features/products";
 import { CREDENTIALS, dateFromToday, db, findBranch } from "./db";
 
 // API simulada: copia las formas de la API real.
@@ -144,7 +144,12 @@ const productHandlers = [
   http.put("*/v1/product/update-product/:id", async ({ params, request }) => {
     const index = db.products.findIndex((p) => p.id_product === params.id);
     if (index < 0) return fail(404, "Producto no encontrado");
-    db.products[index] = { ...db.products[index], ...((await request.json()) as Product) };
+    const { stock: changes, ...data } = (await request.json()) as Partial<Product>;
+    if (changes?.length === 0) return fail(400, "La lista de stock no puede estar vacía.");
+    const previous = db.products[index];
+    // El stock se combina por sede: las que no llegan conservan su cantidad
+    const byBranch = new Map([...previous.stock, ...(changes ?? [])].map((s) => [s.id_branch, s]));
+    db.products[index] = { ...previous, ...data, stock: [...byBranch.values()] };
     return HttpResponse.json(db.products[index]);
   }),
   http.patch("*/v1/product/toggle-product/:id", ({ params, request }) => {

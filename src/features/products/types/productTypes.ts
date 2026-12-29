@@ -51,14 +51,16 @@ export interface Product {
 }
 
 /**
+ * Data sent to update a product. `stock` carries only the branches that changed.
+ */
+export type ProductUpdate = Omit<Product, "id_product" | "stock"> & { stock?: StockInfo[] }
+
+/**
  * Represents filters that can be applied to a product table view.
  */
 export interface ProductTableFilters {
   /** Filter by supplier ID. */
   id_supplier: string | null
-
-  /** Filter by minimum discount value. */
-  discount: number | null
 
   /** Filter by minimum stock quantity. */
   minStock: number | null

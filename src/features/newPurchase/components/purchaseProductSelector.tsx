@@ -1,8 +1,8 @@
-import { useEffect } from "react"
 import { useSaleCustomer } from "@/features/newPurchase/hooks/useSaleCustomer"
-import { useProductStore } from "@/app/stores/productStore"
+import { useProducts } from "@/features/products"
 import { formatCurrency } from "@/lib/format"
 import { usePurchaseStore } from "@/app/stores/purchaseStore"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -12,7 +12,7 @@ import { getBranchStock } from "@/features/newPurchase/utils/sale"
 
 export const PurchaseFormProducts = () => {
   const saleCustomer = useSaleCustomer()
-  const { fetchProducts, allProducts, isLoading } = useProductStore()
+  const { data, error, isError, isPending, refetch } = useProducts()
   const { addOrUpdateProduct, removeUnitFromProduct, selectedProducts, resetSale, setActiveTab } = usePurchaseStore()
 
   const handleNext = () => {
@@ -21,14 +21,7 @@ export const PurchaseFormProducts = () => {
 
   const selectedBranch = saleCustomer?.branch.id_branch
 
-  const activeProducts = allProducts.filter((p) => p.product_state !== false)
-
-  useEffect(() => {
-    const fetchData = async () => {
-      await fetchProducts()
-    }
-    fetchData()
-  }, [])
+  const activeProducts = (data ?? []).filter((p) => p.product_state !== false)
 
   return (
     <>
@@ -38,6 +31,16 @@ export const PurchaseFormProducts = () => {
             <Package className="h-4 w-4 text-slate-600 dark:text-slate-400" />
             Productos Disponibles en {saleCustomer?.branch.branch_name}
           </h3>
+          {isError && (
+            <Alert variant="destructive" className="mb-2">
+              <AlertDescription>
+                {error.message}
+                <Button type="button" variant="outline" size="sm" onClick={() => refetch()}>
+                  Reintentar
+                </Button>
+              </AlertDescription>
+            </Alert>
+          )}
           <div className="border rounded-md overflow-hidden">
             <Table>
               <TableHeader>
@@ -50,11 +53,14 @@ export const PurchaseFormProducts = () => {
               </TableHeader>
               <TableBody>
                 {activeProducts.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={4} className="text-center py-4 text-sm text-muted-foreground">
-                      {isLoading ? "Cargando..." : "No hay productos disponibles"}
-                    </TableCell>
-                  </TableRow>
+                  // Si la carga falló, no se sabe si hay productos
+                  !isError && (
+                    <TableRow>
+                      <TableCell colSpan={4} className="text-center py-4 text-sm text-muted-foreground">
+                        {isPending ? "Cargando..." : "No hay productos disponibles"}
+                      </TableCell>
+                    </TableRow>
+                  )
                 ) : (
                   activeProducts.map((product) => {
                     const stock = getBranchStock(product, selectedBranch)
