@@ -32,7 +32,10 @@ import type { Product } from "@/features/products/types/productTypes";
 const NO_PRODUCTS: Product[] = [];
 
 export const ProductsPage = () => {
-   const { data = NO_PRODUCTS, isPending, error } = useProducts();
+   const { data = NO_PRODUCTS, isFetchedAfterMount, error } = useProducts();
+   // Lo que quedó en memoria de otra visita puede ser viejo, y editarlo reenviaría valores
+   // anteriores: se espera la primera respuesta desde que se entra
+   const isLoading = !isFetchedAfterMount;
    const list = useProductList(data);
    const { sort, toggleSort } = list;
    const { mutate: setProductActive } = useSetProductActive();
@@ -70,9 +73,9 @@ export const ProductsPage = () => {
             onSort: toggleSort,
             onEdit: openDialog,
             onToggle: toggleProduct,
-            isLoading: isPending,
+            isLoading,
          }),
-      [sort, toggleSort, openDialog, toggleProduct, isPending]
+      [sort, toggleSort, openDialog, toggleProduct, isLoading]
    );
 
    const table = useReactTable({
@@ -104,12 +107,12 @@ export const ProductsPage = () => {
                   onFiltersChange={list.setFilters}
                   onSearchChange={list.setSearch}
                   onClear={list.clearFilters}
-                  isLoading={isPending}
+                  isLoading={isLoading}
                />
                <ProductTableToolbar
                   table={table}
                   onNew={() => openDialog(null)}
-                  isLoading={isPending}
+                  isLoading={isLoading}
                />
 
                <div className="rounded border overflow-hidden">
@@ -134,7 +137,7 @@ export const ProductsPage = () => {
                            ))}
                         </TableHeader>
                         <TableBody>
-                           {isPending ? (
+                           {isLoading ? (
                               <TableRow>
                                  <TableCell
                                     colSpan={
@@ -182,7 +185,7 @@ export const ProductsPage = () => {
                   pageCount={list.pageCount}
                   onPageChange={list.setPageIndex}
                   onPageSizeChange={list.setPageSize}
-                  isLoading={isPending}
+                  isLoading={isLoading}
                />
             </CardContent>
          </Card>

@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import type { UserEvent } from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test, vi } from "vitest";
+import { queryClient } from "@/app/queryClient";
 import { useCustomerStore } from "@/app/stores/customers/customerStore";
 import { usePurchaseStore } from "@/app/stores/purchaseStore";
 import { CustomerService } from "@/features/customer/services/customerService";
@@ -405,6 +406,24 @@ test("el resumen conserva los precios aunque el carrito espere más de 5 minutos
   const products = hold("get", "*/v1/product/products");
   await user.click(screen.getByRole("tab", { name: "Resumen" }));
   await waitFor(() => expect(products.requests).toHaveLength(1));
+  const costs = within(screen.getByRole("heading", { name: "Resumen de Costos" }).parentElement!);
+  expect(costs.getByText("Total:").parentElement).toHaveTextContent(/\$ 23\.800(,00)?$/);
+});
+
+test("actualizar los productos tras una venta no la retrasa ni borra los precios si falla", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await fillSale(user);
+  server.use(http.post("*/v1/purchase/create", () => HttpResponse.error()));
+  const products = hold("get", "*/v1/product/products");
+  await user.click(screen.getByRole("button", { name: "Crear Venta" }));
+  await waitFor(() => expect(products.requests).toHaveLength(1));
+  // La lista sigue sin respuesta y la venta ya terminó
+  await expectToasts("No se pudo conectar con el servidor");
+  expect(screen.getByRole("button", { name: "Crear Venta" })).toBeEnabled();
+
+  products.respond(HttpResponse.json({}, { status: 500 }));
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  await expectToasts("No se pudo conectar con el servidor");
   const costs = within(screen.getByRole("heading", { name: "Resumen de Costos" }).parentElement!);
   expect(costs.getByText("Total:").parentElement).toHaveTextContent(/\$ 23\.800(,00)?$/);
 });

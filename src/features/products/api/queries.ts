@@ -1,5 +1,6 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
+import { queryClient } from "@/app/queryClient"
 import { productApi } from "@/features/products/api/productApi"
 import type { Product, ProductUpdate } from "@/features/products/types/productTypes"
 
@@ -32,6 +33,17 @@ const useSaveInList = () => {
     await queryClient.cancelQueries({ queryKey: productKeys.all })
     queryClient.setQueryData<Product[]>(productKeys.all, (products) => products && change(products))
   }
+}
+
+/**
+ * Para otros módulos que cambian los productos, como una venta el stock. No espera ni falla.
+ * Se cancela antes de invalidar: si ninguna pantalla usa la lista, invalidar no descarta una
+ * petición en curso, y la siguiente pantalla la reutilizaría. Los datos se conservan.
+ */
+export const refreshProducts = (): void => {
+  void queryClient
+    .cancelQueries({ queryKey: productKeys.all })
+    .then(() => queryClient.invalidateQueries({ queryKey: productKeys.all }))
 }
 
 /** Hay una operación de productos sin terminar: la lista puede tener valores anteriores. */

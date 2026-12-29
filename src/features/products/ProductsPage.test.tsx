@@ -3,10 +3,12 @@ import type { UserEvent } from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { describe, expect, test } from "vitest";
 import { queryClient } from "@/app/queryClient";
+import { usePurchaseStore } from "@/app/stores/purchaseStore";
 import { db, IDS } from "@/test/db";
 import { expectToasts } from "@/test/expectToasts";
 import { renderApp } from "@/test/renderApp";
 import { server } from "@/test/server";
+import type { Product } from "./types/productTypes";
 
 const row = (name: string) => screen.findByRole("row", { name: new RegExp(name) });
 
@@ -59,7 +61,7 @@ const stopReloads = () =>
   );
 
 /** Deja la petición sin respuesta hasta llamar a `respond`. */
-const hold = (method: "put" | "patch" | "post", path: string) => {
+const hold = (method: "get" | "put" | "patch" | "post", path: string) => {
   let respond: (response: Response) => void = () => {};
   const response = new Promise<Response>((resolve) => (respond = resolve));
   const requests: Request[] = [];
@@ -430,3 +432,90 @@ test("un producto sin IVA muestra un guion", async () => {
   renderApp("/productos");
   expect(within(await row("Crema Demo")).getByRole("cell", { name: "-" })).toBeInTheDocument();
 });
+
+describe("al volver a la pantalla, espera la lista actual", () => {
+  const loading = () => screen.findByText("Cargando productos...");
+
+  /** Visita Productos, sale y vuelve cuando el stock y el precio ya cambiaron. La lista queda sin respuesta. */
+  const comeBack = async () => {
+    const { user, router } = renderApp("/productos");
+    await row("Crema Demo");
+    await act(() => router.navigate("/dashboard"));
+    db.products[0].stock.find((s) => s.id_branch === IDS.bogota)!.quantity = 2;
+    db.products[0].sale_price = 12345;
+    const list = hold("get", "*/v1/product/products");
+    await act(() => router.navigate("/productos"));
+    await waitFor(() => expect(list.requests).toHaveLength(1));
+    return { user, respond: list.respond };
+  };
+
+  test("no deja editar una fila vieja", async () => {
+    const { user, respond } = await comeBack();
+    expect(await loading()).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Abrir menú" })).not.toBeInTheDocument();
+
+    respond(HttpResponse.json(db.products));
+    await openMenu(user, "Crema Demo", "Editar");
+    expect(screen.getByLabelText("Sede Bogota")).toHaveValue(2);
+    expect(screen.getByLabelText("Precio Venta")).toHaveValue(12345);
+  });
+
+  test("si esa carga falla, muestra el motivo y las filas anteriores", async () => {
+    const { respond } = await comeBack();
+    expect(await loading()).toBeInTheDocument();
+
+    respond(HttpResponse.json({}, { status: 500 }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("El servidor tuvo un problema");
+    expect(await row("Crema Demo")).toHaveTextContent("10.000");
+  });
+});
+
+test.each(["confirmada", "registrada, pero sin respuesta"])(
+  "tras una venta %s, no usa una lista pedida antes de vender",
+  async (result) => {
+    const lists: ((products: Product[]) => void)[] = [];
+    server.use(
+      http.get(
+        "*/v1/product/products",
+        () => new Promise<Response>((resolve) => void lists.push((products) => resolve(HttpResponse.json(products)))),
+      ),
+    );
+    if (result !== "confirmada") {
+      server.use(
+        http.post("*/v1/purchase/create", () => {
+          db.products[0].stock.find((s) => s.id_branch === IDS.bogota)!.quantity = 3;
+          return HttpResponse.error();
+        }),
+      );
+    }
+    const beforeSale = structuredClone(db.products);
+    const { user, router } = renderApp("/productos");
+    await waitFor(() => expect(lists).toHaveLength(1));
+    await act(() => router.navigate("/dashboard"));
+
+    const sale = usePurchaseStore.getState().createPurchase({
+      customer_document: "900000001",
+      id_branch: IDS.bogota,
+      purchase_duration: 30,
+      payment_type: "Efectivo",
+      payment_status: "Pago Completado",
+      remaining_balance: 0,
+      delivery_type: "Recoger en Sede",
+      delivery_comment: "",
+      delivery_cost: 0,
+      products: [{ id_product: IDS.crema, unit_quantity: 2 }],
+    });
+    await act(() => sale.catch(() => {}));
+    expect(stockOf(0)[IDS.bogota]).toBe(3);
+
+    await act(() => router.navigate("/productos"));
+    await waitFor(() => expect(lists).toHaveLength(2));
+    lists[1](db.products);
+    await row("Crema Demo");
+    lists[0](beforeSale);
+    // Margen para que la respuesta vieja llegue
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await openMenu(user, "Crema Demo", "Editar");
+    expect(screen.getByLabelText("Sede Bogota")).toHaveValue(3);
+  },
+);
