@@ -214,12 +214,12 @@ test("tras un fallo, vuelve a pedir el historial del cliente", async () => {
   // La venta queda registrada, pero la respuesta se pierde
   server.use(
     http.post("*/v1/purchase/create", () => {
-      db.customers[0].last_purchase!.total_purchase = 23800;
+      db.customers[0].last_purchase!.total_purchase = 47600;
       return HttpResponse.error();
     }),
   );
   await user.click(screen.getByRole("button", { name: "Crear Venta" }));
-  expect(await screen.findByText(/23\.800/)).toBeInTheDocument();
+  expect(await screen.findByText(/47\.600/)).toBeInTheDocument();
   expect(screen.queryByText(STALE_HISTORY)).not.toBeInTheDocument();
 });
 
@@ -326,4 +326,71 @@ test("el aviso de historial sin actualizar desaparece al cambiar de cliente", as
 
   await changeToLuis(user);
   expect(screen.queryByText(STALE_HISTORY)).not.toBeInTheDocument();
+});
+
+const openProducts = async (user: UserEvent) => {
+  await selectCustomer(user);
+  await fillDetails(user);
+  await goNext(user);
+};
+
+test("no permite más unidades que el stock de la sede", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await openProducts(user);
+  const increase = (await productRow("Crema Demo")).getByRole("button", { name: "Aumentar" });
+  for (let i = 0; i < 5; i++) await user.click(increase);
+
+  const card = screen.getByRole("heading", { level: 4, name: "Crema Demo" }).closest<HTMLElement>(".flex")!;
+  expect(increase).toBeDisabled();
+  expect(within(card).getByRole("button", { name: "Aumentar" })).toBeDisabled();
+  expect(usePurchaseStore.getState().selectedProducts).toEqual([{ id_product: IDS.crema, unit_quantity: 5 }]);
+});
+
+test("un producto que se agotó se puede quitar desde la tabla", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await selectCustomer(user);
+  // Estaba en el carrito antes de agotarse
+  usePurchaseStore.getState().addOrUpdateProduct(IDS.jabon, 1);
+  await fillDetails(user);
+  await goNext(user);
+  const heading = await screen.findByRole("heading", { level: 2, name: "Jabón Demo" });
+  const jabon = within(heading.closest("tr")!);
+  await user.click(jabon.getByRole("button", { name: "Disminuir" }));
+  expect(usePurchaseStore.getState().selectedProducts).toEqual([]);
+});
+
+test("no muestra productos inactivos", async () => {
+  db.products[1].product_state = false;
+  const { user } = renderApp("/nueva-compra");
+  await openProducts(user);
+  expect(await screen.findByRole("heading", { name: "Crema Demo" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Jabón Demo" })).not.toBeInTheDocument();
+});
+
+/** Cada importe aparece junto a su etiqueta. Los decimales de COP dependen de la versión de Node. */
+const expectTotals = (title: string) => {
+  const section = within(screen.getByRole("heading", { name: title }).parentElement!);
+  for (const [label, amount] of [
+    ["Subtotal:", "20\\.000"],
+    ["IVA:", "3\\.800"],
+    ["Costo de envio:", "5\\.000"],
+    ["Total:", "28\\.800"],
+  ]) {
+    expect(section.getByText(label).parentElement).toHaveTextContent(new RegExp(`\\$ ${amount}(,00)?$`));
+  }
+};
+
+test("el resumen muestra subtotal, IVA, envío y total", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await selectCustomer(user);
+  await fillDetails(user);
+  await user.clear(screen.getByLabelText("Costo de Entrega"));
+  await user.type(screen.getByLabelText("Costo de Entrega"), "5000");
+  await goNext(user);
+  const increase = (await productRow("Crema Demo")).getByRole("button", { name: "Aumentar" });
+  await user.click(increase);
+  await user.click(increase);
+  expectTotals("Productos seleccionados");
+  await goNext(user);
+  expectTotals("Resumen de Costos");
 });

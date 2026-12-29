@@ -7,20 +7,34 @@ import { usePurchaseStore } from "./purchaseStore";
 const cart = () => usePurchaseStore.getState();
 
 test("agregar dos veces suma unidades", () => {
-  cart().addOrUpdateProduct("a");
-  cart().addOrUpdateProduct("a");
+  cart().addOrUpdateProduct("a", 5);
+  cart().addOrUpdateProduct("a", 5);
+  expect(cart().selectedProducts).toEqual([{ id_product: "a", unit_quantity: 2 }]);
+});
+
+test("no agrega más unidades que el máximo", () => {
+  cart().addOrUpdateProduct("sin-stock", 0);
+  cart().addOrUpdateProduct("a", 1);
+  cart().addOrUpdateProduct("a", 1);
+  expect(cart().selectedProducts).toEqual([{ id_product: "a", unit_quantity: 1 }]);
+});
+
+test("si el máximo baja, no suma ni recorta lo que ya hay en el carrito", () => {
+  cart().addOrUpdateProduct("a", 5);
+  cart().addOrUpdateProduct("a", 5);
+  cart().addOrUpdateProduct("a", 1);
   expect(cart().selectedProducts).toEqual([{ id_product: "a", unit_quantity: 2 }]);
 });
 
 test("quitar la última unidad elimina el producto", () => {
-  cart().addOrUpdateProduct("a");
+  cart().addOrUpdateProduct("a", 5);
   cart().removeUnitFromProduct("a");
   expect(cart().selectedProducts).toEqual([]);
 });
 
 test("eliminar un producto conserva los demás", () => {
-  cart().addOrUpdateProduct("a");
-  cart().addOrUpdateProduct("b");
+  cart().addOrUpdateProduct("a", 5);
+  cart().addOrUpdateProduct("b", 5);
   cart().removeProductCompletely("a");
   expect(cart().selectedProducts).toEqual([{ id_product: "b", unit_quantity: 1 }]);
 });
@@ -39,7 +53,7 @@ const sale = {
 };
 
 test("reiniciar la venta vacía el carrito y vuelve al detalle", () => {
-  cart().addOrUpdateProduct("a");
+  cart().addOrUpdateProduct("a", 5);
   cart().setActiveTab("summary");
   cart().resetSale();
   expect(cart()).toMatchObject({ selectedProducts: [], activeTab: "details" });
@@ -52,7 +66,7 @@ test("mientras se registra una venta no se envía otra", async () => {
 
 test("un fallo se propaga con el motivo y conserva el carrito", async () => {
   server.use(http.post("*/v1/purchase/create", () => HttpResponse.error()));
-  cart().addOrUpdateProduct("a");
+  cart().addOrUpdateProduct("a", 5);
   await expect(cart().createPurchase(sale)).rejects.toMatchObject({
     name: "ApiError",
     message: "No se pudo conectar con el servidor",
@@ -62,10 +76,10 @@ test("un fallo se propaga con el motivo y conserva el carrito", async () => {
 });
 
 test("al confirmarse una venta no vacía un carrito posterior", async () => {
-  cart().addOrUpdateProduct(IDS.crema);
+  cart().addOrUpdateProduct(IDS.crema, 5);
   const pending = cart().createPurchase({ ...sale, products: cart().selectedProducts });
   cart().resetSale();
-  cart().addOrUpdateProduct("b");
+  cart().addOrUpdateProduct("b", 5);
   await pending;
   expect(cart().selectedProducts).toEqual([{ id_product: "b", unit_quantity: 1 }]);
 });

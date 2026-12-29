@@ -10,7 +10,7 @@ interface saleSate {
 
   createPurchase: (data: PurchaseRequest) => Promise<void>;
 
-  addOrUpdateProduct: (productId: string) => void;
+  addOrUpdateProduct: (productId: string, maxStock: number) => void;
   removeUnitFromProduct: (productId: string) => void;
   removeProductCompletely: (productId: string) => void;
 
@@ -40,9 +40,10 @@ export const usePurchaseStore = create<saleSate>((set, get) => ({
     }
   },
 
-  addOrUpdateProduct: (productId: string) =>
+  addOrUpdateProduct: (productId: string, maxStock: number) =>
     set((state) => {
       const existingProduct = state.selectedProducts?.find(p => p.id_product === productId);
+      if ((existingProduct?.unit_quantity ?? 0) >= maxStock) return {}
       if (existingProduct) {
         return {
           selectedProducts: state.selectedProducts?.map(p =>

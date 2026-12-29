@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { PurchaseFormValue } from "@/features/dashboard/schema/purchaseSchema"
 import { Separator } from "@/components/ui/separator"
 import { CheckCircle, CreditCard, Truck, User } from "lucide-react"
+import { getSaleTotals } from "@/features/newPurchase/utils/sale"
 
 export const PurchaseSumary = () => {
   const { selectedCustomer } = useCustomerStore()
@@ -22,23 +23,7 @@ export const PurchaseSumary = () => {
   const paymentStatus = watch("payment_status")
   const remainigBalance = formatCurrency(Number(watch("remaining_balance")))
 
-
-  const getSelectedProductDetails = () => {
-    return selectedProducts
-      .map((selected) => {
-        const fullProduct = allProducts.find(p => p.id_product === selected.id_product);
-        if (!fullProduct) return null;
-
-        return {
-          ...fullProduct,
-          quantity: selected.unit_quantity,
-          subtotal: Number(fullProduct.sale_price) * selected.unit_quantity
-        };
-      })
-      .filter(Boolean); // elimina nulls
-  };
-
-  const selectedDetails = getSelectedProductDetails();
+  const totals = getSaleTotals(allProducts, selectedProducts, deliveryCost)
 
   return (
     <div className="p-4">
@@ -124,22 +109,24 @@ export const PurchaseSumary = () => {
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
                   <span className="text-slate-600 dark:text-slate-400">Subtotal:</span>
-                  <span>
-                    {formatCurrency(selectedDetails.reduce((sum, p) => sum + (p?.subtotal || 0), 0))}
-                  </span>
+                  <span>{formatCurrency(totals.subtotal)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600 dark:text-slate-400">IVA:</span>
+                  <span>{formatCurrency(totals.vat)}</span>
                 </div>
                 {
-                  deliveryCost > 0 && (
+                  totals.delivery > 0 && (
                     <div className="flex justify-between items-center mt-1 text-sm">
                       <span className="font-semibold">Costo de envio:</span>
-                      <span>{formatCurrency(deliveryCost)}</span>
+                      <span>{formatCurrency(totals.delivery)}</span>
                     </div>
                   )
                 }
                 <Separator className="my-2" />
                 <div className="flex justify-between font-medium text-lg">
                   <span>Total:</span>
-                  {formatCurrency(selectedDetails.reduce((sum, p) => sum + (p?.subtotal || 0), 0) + deliveryCost)}
+                  {formatCurrency(totals.total)}
                 </div>
               </div>
             </CardContent>

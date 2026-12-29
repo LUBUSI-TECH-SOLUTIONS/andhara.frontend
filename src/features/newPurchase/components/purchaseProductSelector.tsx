@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { MinusCircle, Package, PlusCircle } from "lucide-react"
 import { SelectedProdcutsCard } from "@/features/newPurchase/components/selectedProductsCards"
+import { getBranchStock } from "@/features/newPurchase/utils/sale"
 
 export const PurchaseFormProducts = () => {
   const { selectedCustomer } = useCustomerStore()
@@ -20,10 +21,7 @@ export const PurchaseFormProducts = () => {
 
   const selectedBranch = selectedCustomer?.branch.id_branch
 
-  const getStockByBranch = (product: { stock: { id_branch: string; quantity: number }[] }) => {
-    const branchStock = product.stock.find((s) => s.id_branch === selectedBranch);
-    return branchStock ? branchStock.quantity : 0;
-  };
+  const activeProducts = allProducts.filter((p) => p.product_state !== false)
 
   useEffect(() => {
     const fetchData = async () => {
@@ -51,63 +49,67 @@ export const PurchaseFormProducts = () => {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {allProducts.length === 0 ? (
+                {activeProducts.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={4} className="text-center py-4 text-sm text-muted-foreground">
                       {isLoading ? "Cargando..." : "No hay productos disponibles"}
                     </TableCell>
                   </TableRow>
                 ) : (
-                  allProducts.map((product) => (
-                    <TableRow key={product.id_product}>
-                      <TableCell className="font-medium text-sm max-w-[150px]">
-                        <div>
-                          <h2>{product.product_name}</h2>
-                          <span className="text-sm font-extralight text-muted-foreground">{product.product_description}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right text-sm">
-                        {formatCurrency(Number(product.sale_price))}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        {getStockByBranch(product) > 0 ? (
-                          <Badge variant={
-                            getStockByBranch(product) > 5 ? "default" : "destructive"
-                          } >{getStockByBranch(product)}</Badge>
-                        ) : (
-                          <Badge variant="destructive" className="text-sm">Sin Stock</Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        {
-                          selectedProducts.some((p) => p.id_product === product.id_product) && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="h-6 w-6"
-                              disabled={getStockByBranch(product) <= 0}
-                              onClick={() => removeUnitFromProduct(product?.id_product || "")}
-                            >
-                              <MinusCircle className="h-3 w-3" />
-                              <span className="sr-only">Disminuir</span>
-                            </Button>
-                          )
-                        }
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-6 w-6"
-                          disabled={getStockByBranch(product) <= 0}
-                          onClick={() => addOrUpdateProduct(product?.id_product || "")}
-                        >
-                          <PlusCircle className="h-3 w-3 text-slate-600" />
-                          <span className="sr-only">Aumentar</span>
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))
+                  activeProducts.map((product) => {
+                    const stock = getBranchStock(product, selectedBranch)
+                    const quantity = selectedProducts.find((p) => p.id_product === product.id_product)?.unit_quantity ?? 0
+
+                    return (
+                      <TableRow key={product.id_product}>
+                        <TableCell className="font-medium text-sm max-w-[150px]">
+                          <div>
+                            <h2>{product.product_name}</h2>
+                            <span className="text-sm font-extralight text-muted-foreground">{product.product_description}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right text-sm">
+                          {formatCurrency(Number(product.sale_price))}
+                        </TableCell>
+                        <TableCell className="text-center">
+                          {stock > 0 ? (
+                            <Badge variant={
+                              stock > 5 ? "default" : "destructive"
+                            } >{stock}</Badge>
+                          ) : (
+                            <Badge variant="destructive" className="text-sm">Sin Stock</Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-center">
+                          {
+                            quantity > 0 && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-6 w-6"
+                                onClick={() => removeUnitFromProduct(product?.id_product || "")}
+                              >
+                                <MinusCircle className="h-3 w-3" />
+                                <span className="sr-only">Disminuir</span>
+                              </Button>
+                            )
+                          }
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6"
+                            disabled={quantity >= stock}
+                            onClick={() => addOrUpdateProduct(product?.id_product || "", stock)}
+                          >
+                            <PlusCircle className="h-3 w-3 text-slate-600" />
+                            <span className="sr-only">Aumentar</span>
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })
                 )}
               </TableBody>
             </Table>
