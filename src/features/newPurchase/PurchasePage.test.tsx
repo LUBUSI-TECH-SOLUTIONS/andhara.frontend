@@ -654,6 +654,49 @@ test("elegir un cliente en la búsqueda no agrega una página al historial", asy
   expect(router.state.location.pathname).toBe("/dashboard");
 });
 
+const fillPersonalFields = async (user: UserEvent) => {
+  await user.type(screen.getByLabelText("Saldo Restante"), "5000");
+  await user.type(screen.getByLabelText("Comentario de Entrega"), "Dejar en portería");
+};
+
+test("cambiar de un cliente a otro borra el saldo y el comentario de entrega", async () => {
+  const { user } = renderApp("/nueva-compra/900000002");
+  await screen.findByText(/Nueva Venta Luis Ejemplo/);
+  await user.type(screen.getByLabelText("Duración de Compra (días)"), "30");
+  await fillPersonalFields(user);
+
+  await selectCustomer(user);
+  expect(await screen.findByText(/Nueva Venta Ana Prueba/)).toBeInTheDocument();
+
+  await waitFor(() => expect(screen.getByLabelText("Saldo Restante")).toHaveValue(null));
+  expect(screen.getByLabelText("Comentario de Entrega")).toHaveValue("");
+  expect(screen.getByLabelText("Duración de Compra (días)")).toHaveValue(30);
+});
+
+test("también los borra si el cliente cambia por la URL", async () => {
+  const { user, router } = renderApp("/nueva-compra/900000002");
+  await screen.findByText(/Nueva Venta Luis Ejemplo/);
+  await fillPersonalFields(user);
+
+  await act(() => router.navigate("/nueva-compra/900000001"));
+  expect(await screen.findByText(/Nueva Venta Ana Prueba/)).toBeInTheDocument();
+
+  await waitFor(() => expect(screen.getByLabelText("Saldo Restante")).toHaveValue(null));
+  expect(screen.getByLabelText("Comentario de Entrega")).toHaveValue("");
+});
+
+test("elegir el primer cliente conserva el saldo y el comentario ya escritos", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await fillPersonalFields(user);
+
+  await selectCustomer(user);
+  expect(await screen.findByText(/Nueva Venta Ana Prueba/)).toBeInTheDocument();
+  expect(await screen.findByText(/Compra del/)).toBeInTheDocument();
+
+  expect(screen.getByLabelText("Saldo Restante")).toHaveValue(5000);
+  expect(screen.getByLabelText("Comentario de Entrega")).toHaveValue("Dejar en portería");
+});
+
 test.each(["900000001", "AB/12"])("el seguimiento abre la venta de su cliente: %s", async (document) => {
   db.customers[0].customer_document = document;
   db.services[0].customer_document = document;
