@@ -11,6 +11,9 @@ export interface IncomeActionsSlice {
   reset: () => void;
 }
 
+// Solo la última consulta puede cambiar la tabla
+let latestIncomesRequest = 0;
+
 export const createIncomeActionsSlice: StateCreator<
   IncomeActionsSlice &
   IncomeCoreSlice
@@ -29,14 +32,15 @@ export const createIncomeActionsSlice: StateCreator<
     const { skip: currentSkip, limit, incomes, isLoading, hasMore, filters } = get();
     const skip = reset ? 0 : currentSkip;
 
-    if (isLoading) return
-    if (!hasMore && !reset) return
+    if (!reset && (isLoading || !hasMore)) return
 
+    const request = ++latestIncomesRequest;
     set({ isLoading: true })
 
     try {
       const params = { skip, limit, ...filters };
       const response = await dashboardDetailService.getIncomes(params);
+      if (request !== latestIncomesRequest) return;
       const newIncomes: SalesReport[] = response.data || [];
 
       const combined = reset ? newIncomes : [...incomes, ...newIncomes];
@@ -48,10 +52,11 @@ export const createIncomeActionsSlice: StateCreator<
         totalRecords: response.data.length ?? combined.length,
       })
     } catch (error: any) {
+      if (request !== latestIncomesRequest) return;
       console.error("Error fetching incomes:", error);
       set({ hasMore: false });
     } finally {
-      set({ isLoading: false })
+      if (request === latestIncomesRequest) set({ isLoading: false })
     }
   },
 
