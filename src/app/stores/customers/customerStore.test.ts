@@ -66,3 +66,22 @@ test("una recarga atrasada que falla no marca el historial más reciente", async
   expect(store().isHistoryOutdated).toBe(false);
   expect(store().customerPurchase?.historical_purchases).toBe(2);
 });
+
+test("una búsqueda atrasada no corta la carga de la más reciente", async () => {
+  const release: ((response: Response) => void)[] = [];
+  server.use(
+    http.get("*/v1/customer/customers", () => new Promise<Response>((resolve) => release.push(resolve))),
+  );
+  const first = store().fetchCustomers();
+  await vi.waitFor(() => expect(release).toHaveLength(1));
+  const second = store().fetchCustomers();
+  await vi.waitFor(() => expect(release).toHaveLength(2));
+
+  release[0](HttpResponse.json([]));
+  await first;
+  expect(store().isLoading).toBe(true);
+
+  release[1](HttpResponse.json([]));
+  await second;
+  expect(store().isLoading).toBe(false);
+});

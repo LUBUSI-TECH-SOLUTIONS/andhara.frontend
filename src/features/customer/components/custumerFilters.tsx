@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Search, Store } from "lucide-react"
 
 export const CustomersFilters = () => {
-  const { filters, search, setFilters, setSearch, isLoading, clearFilters, fetchCustomers } = useCustomerStore()
+  const { filters, search, setFilters, setSearch, isLoading, clearFilters, goToPage } = useCustomerStore()
   const [localSearch, setLocalSearch] = useState(search)
 
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null)
@@ -30,7 +30,7 @@ export const CustomersFilters = () => {
 
     debounceTimerRef.current = setTimeout(() => {
       setSearch(value)
-      fetchCustomers()
+      goToPage(0)
     }, 300)
   }
 
