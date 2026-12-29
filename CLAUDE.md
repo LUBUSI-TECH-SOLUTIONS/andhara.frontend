@@ -1,7 +1,7 @@
 # Andhara: frontend
 
 Aplicación interna para registrar clientes, productos, ventas y seguimientos por sede.
-React 19, TypeScript, Vite, Tailwind 4 con shadcn, Zustand, React Hook Form con Zod, TanStack Table y Axios.
+React 19, TypeScript, Vite, Tailwind 4 con shadcn, Zustand, TanStack Query, React Hook Form con Zod, TanStack Table y Axios.
 
 ## Producción: leer antes de ejecutar nada
 
@@ -28,9 +28,10 @@ Solo npm. No agregues otro gestor de paquetes ni otro lockfile.
 ## Arquitectura
 
 ### Actual
-Ningún módulo está migrado todavía.
-- `src/features/<modulo>`: pantallas, componentes, esquemas, tipos y servicio de cada módulo.
-- `src/app/stores`: un store de Zustand por módulo, con los datos de la API y el estado de pantalla mezclados.
+Productos está migrado y es el modelo. Los demás módulos siguen en `src/app/stores`.
+- `src/features/<modulo>`: pantallas, componentes, esquemas, tipos y llamadas HTTP de cada módulo.
+- `src/app/stores`: los stores de Zustand de los módulos sin migrar, con los datos de la API y el estado de pantalla mezclados.
+- `src/app/queryClient.ts`: configuración de TanStack Query.
 - `src/app/apiClient.ts`: cliente HTTP con el token y el manejo de errores.
 - `src/app/routes/routes.tsx`: rutas.
 - `src/shared/static.ts`: sedes, proveedores y tipos de pago y entrega. Los ids son los reales.
@@ -42,20 +43,42 @@ Se llega por etapas. El detalle está en `docs/superpowers/specs/2026-12-28-refa
 features/<modulo>/
   api/          llamadas HTTP y hooks de TanStack Query
   components/
+  hooks/        estado de pantalla del módulo
   schema/       Zod
   types/
+  utils/        funciones puras
   store.ts      solo si hay estado de pantalla compartido
   index.ts      lo único que otros módulos pueden importar
 ```
 
-Reglas para el código nuevo o migrado (TanStack Query se instala en la etapa 2; antes, sigue el patrón actual):
+Reglas para el código nuevo o migrado. Un módulo sin migrar conserva su patrón hasta su PR:
 1. Datos de la API: TanStack Query. No se copian a Zustand.
 2. Zustand: solo sesión, carrito y estado de pantalla compartido entre componentes.
 3. Estado local (diálogos, filtros de una pantalla): `useState`, salvo que lo use más de un componente lejano.
 4. Avisos: un solo lugar por operación. El éxito se muestra únicamente cuando la API confirma.
 5. Errores: las mutaciones siempre los propagan. Ninguna los oculta.
-6. Entre módulos: solo se importa desde `index.ts`.
+6. Entre módulos: solo se importa desde `index.ts`. ESLint lo exige en los módulos migrados; al migrar uno, agrégalo en `eslint.config.js`.
 7. `apiClient.ts` se conserva, y los servicios se mueven sin cambiar rutas ni parámetros.
+
+## Módulo modelo
+
+Copia `src/features/products`:
+- `api/productApi.ts`: llamadas HTTP. `api/queries.ts`: claves y hooks de lectura y escritura.
+- `ProductsPage.tsx` y `components/`: la pantalla. `hooks/useProductList.ts`: filtros, orden y página.
+- `schema/`, `types/` y `utils/` (`productPayload.ts` arma lo que se envía). `index.ts`: lo público.
+
+Al escribir (`api/queries.ts`):
+- Los avisos van en `onSuccess` y `onError` de `useMutation`, no en los componentes.
+- En `onSuccess`, escribe en la caché lo que confirmó la API, cancelando antes la lectura en curso. Una fila vieja reenviaría valores anteriores al editarla.
+- Invalida en `onSettled`, también si falla, sin devolver la promesa.
+- Comparten `mutationKey`; con `useIsMutating`, las acciones de fila se deshabilitan mientras se guarda (`components/productActions.tsx`).
+- El stock cambia con las ventas: al editar, envía solo las sedes que la persona cambió.
+
+En la pantalla:
+- Un diálogo nuevo por apertura, con `key`: así no hereda datos ni lo cierra un guardado anterior (`ProductsPage.tsx`).
+- Los menús que abren diálogos usan `modal={false}`; si no, la página queda sin responder al cerrarlos.
+- `networkMode: "always"` (`src/app/queryClient.ts`): sin red, falla y avisa, en vez de enviarse solo al volver la conexión.
+- `gcTime: Infinity` en `useProducts` es porque el carrito necesita los precios: no lo copies sin un motivo así.
 
 ## Reglas del negocio
 

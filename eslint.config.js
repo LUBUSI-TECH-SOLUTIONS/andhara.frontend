@@ -26,4 +26,23 @@ export default tseslint.config(
       "@typescript-eslint/no-explicit-any": ["warn", { ignoreRestArgs: true }],
     },
   },
+  // Un módulo migrado solo se importa desde su index.ts. Cada módulo que se migre se agrega aquí
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/features/products/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              // Con alias o con ruta relativa: "@/features/products/…", "../products/…"
+              regex: '^(@/features/|(\\.\\.?/)+(features/)?)products/',
+              message: 'Importa desde @/features/products',
+            },
+          ],
+        },
+      ],
+    },
+  },
 )
