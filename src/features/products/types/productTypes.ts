@@ -57,9 +57,6 @@ export interface ProductTableFilters {
   /** Filter by supplier ID. */
   id_supplier: string | null
 
-  /** Filter by minimum discount value. */
-  discount: number | null
-
   /** Filter by minimum stock quantity. */
   minStock: number | null
 

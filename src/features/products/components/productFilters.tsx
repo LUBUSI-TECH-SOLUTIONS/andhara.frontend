@@ -116,7 +116,6 @@ export const ProductFilters = () => {
           if (key === "id_supplier") {
             label = `Proveedor: ${getSupplierName(value as string)}`
           }
-          if (key === "discount") label = `Descuento mín: ${value}%`
           if (key === "minStock") label = `Stock mín: ${value}`
           if (key === "product_state") label = `Estado: ${value ? "Activo" : "Inactivo"}`
 

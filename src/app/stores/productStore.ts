@@ -55,7 +55,6 @@ interface ProductState {
 
 const initialFilters: ProductTableFilters = {
   id_supplier: null,
-  discount: null,
   minStock: null,
   product_state: null,
 }
@@ -245,10 +244,6 @@ export const useProductStore = create<ProductState>((set, get) => ({
 
     if (filters.id_supplier) {
       filtered = ProductService.filterProductsBySupplier(filtered, filters.id_supplier)
-    }
-
-    if (filters.discount !== null && filters.discount !== undefined) {
-      filtered = filtered.filter((p) => p.product_discount >= filters.discount!)
     }
 
     if (filters.product_state !== null && filters.product_state !== undefined) {
