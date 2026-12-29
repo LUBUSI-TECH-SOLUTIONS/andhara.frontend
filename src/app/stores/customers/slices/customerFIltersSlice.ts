@@ -2,7 +2,6 @@ import { CustomerTableFilters } from "@/features/customer/types/customerTypes";
 import { StateCreator } from "zustand";
 import { CustomerCoreSlice } from "./customerCoreSlice";
 import { SortOption } from "@/lib/utils";
-import debounce from "lodash.debounce";
 import { filterByBranch } from "@/app/stores/customers/utils/customerFilters";
 import { CustomerPaginationSlice } from "./customerPaginationSlice";
 import { CustomerActionsSlice } from "./customerActionsSlice";
@@ -18,7 +17,6 @@ export interface CustomerFiltersSlice extends CustomerFilters {
   setSearch: (search: string) => void;
   setFilters: (filters: Partial<CustomerTableFilters>) => void;
   setTotal: (total: number) => void;
-  setSearchWithDebounce: (search: string) => void;
   applyFilters: () => void;
   setSort: (sort: SortOption | undefined) => void;
   clearFilters: () => void;
@@ -70,11 +68,6 @@ export const createFilterSlice: StateCreator<
 
     applyFilters();
   },
-  setSearchWithDebounce: (search) => {
-    const { setSearch } = get();
-    setSearch(search);
-    debouncedSearch(search, set, get)
-  },
   setSort: (sort) => {
     set({ sort });
     const { applyFilters } = get();
@@ -102,17 +95,3 @@ export const createFilterSlice: StateCreator<
   },
 
 })
-
-const debouncedSearch = debounce(async (search: string, set: any, get: any) => {
-  set({ isLoading: true })
-  try {
-    const result = await get().fetchCustomers({ search })
-    if (!Array.isArray(result)) {
-      set({ error: "Error fetching customers" })
-      return
-    }
-    set({ filteredCustomers: result, isLoading: false })
-  } catch {
-    set({ error: "Error fetching customers" })
-  }
-}, 500) 

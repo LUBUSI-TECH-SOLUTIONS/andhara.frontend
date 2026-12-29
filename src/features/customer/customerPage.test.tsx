@@ -90,3 +90,17 @@ test("crea un cliente", async () => {
   });
   expect(created?.customer_diagnosis?.map((d) => d.id_diagnosis)).toEqual([IDS.diagnostico]);
 });
+
+test("no permite vender a un cliente inactivo", async () => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  const saleItem = async (document: string) => {
+    const row = screen.getByText(document).closest("tr")!;
+    await user.click(within(row).getByRole("button", { name: "Abrir menú" }));
+    return screen.findByRole("menuitem", { name: "Agregar venta" });
+  };
+
+  expect(await saleItem("900000003")).toHaveAttribute("aria-disabled", "true");
+  await user.keyboard("{Escape}");
+  expect(await saleItem("900000001")).not.toHaveAttribute("aria-disabled");
+});

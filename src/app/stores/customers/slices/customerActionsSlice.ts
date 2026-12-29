@@ -17,7 +17,6 @@ export interface CustomerActionsSlice {
       pageSize?: number;
       id_branch?: string | null;
     }) => Promise<void>;
-  fetchCustomerByDocument: (document: string) => Promise<void>;
   /** `keepHistory`: recarga el historial del mismo cliente sin borrarlo ni mostrar avisos. */
   fetchCustomerPurchases: (document: string, options?: { keepHistory?: boolean }) => Promise<void>;
   createCustomer: (data: CustomerRequest) => Promise<void>;
@@ -77,32 +76,6 @@ export const createActionsSlice: StateCreator<
       }
     } catch (error: any) {
       const message = error.message || "Failed to fetch customers";
-      setError(message);
-      toast.error(message);
-    } finally {
-      setIsLoading(false);
-    }
-  },
-
-  fetchCustomerByDocument: async (document) => {
-    const { setIsLoading, setError, setSelectedCustomer } = get();
-
-    try {
-      setIsLoading(true);
-      const customers = await CustomerService.getCustomers({
-        search: document,
-        skip: 0,
-        limit: 1,
-      });
-      if (customers.data && customers.data.length > 0) {
-        const foundCustomer = customers.data.find(c => c.customer_document === document);
-        if (foundCustomer) {
-          setSelectedCustomer(foundCustomer);
-        }
-      }
-      setError(null);
-    } catch (error: any) {
-      const message = error.message || "Failed to fetch customer";
       setError(message);
       toast.error(message);
     } finally {

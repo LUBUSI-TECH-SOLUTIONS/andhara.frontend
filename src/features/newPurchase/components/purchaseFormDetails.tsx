@@ -39,7 +39,7 @@ export const PurchaseFormDetails = () => {
                 type="text"
                 placeholder="Nombre del Cliente"
                 disabled
-                value={selectedCustomer?.customer_first_name}
+                value={selectedCustomer?.customer_first_name ?? ""}
               />
             </div>
             <FormField

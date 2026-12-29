@@ -18,19 +18,52 @@ import { formatCurrency } from "@/lib/format"
 import { formaterDate } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { useEffect, useRef } from "react"
-import { useNavigate } from "react-router-dom"
+import { useNavigate, useParams } from "react-router-dom"
+import { toast } from "sonner"
+import { CustomerService } from "@/features/customer/services/customerService"
 
 
 export const PurchasePage = () => {
   const { activeTab, setActiveTab, selectedProducts, createPurchase, isLoading, resetSale } = usePurchaseStore()
-  const { selectedCustomer, clearFilters, fetchCustomerPurchases, customerPurchase, isHistoryOutdated, clearSelectedCustomer } = useCustomerStore()
+  const { selectedCustomer, setSelectedCustomer, fetchCustomerPurchases, customerPurchase, isHistoryOutdated, clearSelectedCustomer } = useCustomerStore()
   const navigate = useNavigate()
+  const { customer_document: urlDocument } = useParams()
 
   useEffect(() => {
     return () => {
       clearSelectedCustomer()
     }
   }, [])
+
+  // La URL manda: carga su cliente cuando no es el seleccionado
+  useEffect(() => {
+    const selected = useCustomerStore.getState().selectedCustomer
+    if (selected?.customer_document === urlDocument) return
+    // La venta de otro cliente no puede quedar bajo esta URL
+    clearSelectedCustomer()
+    if (!urlDocument) return
+
+    let ignore = false
+    // Tampoco se reemplaza al cliente que se haya elegido mientras tanto
+    const isStale = () => ignore || useCustomerStore.getState().selectedCustomer !== null
+    CustomerService.findByDocument(urlDocument)
+      .then((customer) => {
+        if (isStale()) return
+        if (!customer) {
+          toast.error(`No se encontró un cliente con el documento ${urlDocument}`)
+        } else if (!customer.customer_state) {
+          toast.error("El cliente está inactivo y no se le puede registrar una venta")
+        } else {
+          setSelectedCustomer(customer)
+        }
+      })
+      .catch((error) => {
+        if (!isStale()) toast.error(error.message)
+      })
+    return () => {
+      ignore = true
+    }
+  }, [urlDocument])
 
   // Cambia cada vez que se abandona la venta actual
   const currentSale = useRef({})
@@ -86,7 +119,6 @@ export const PurchasePage = () => {
       // Si la venta ya no está en pantalla, no tocar lo que se esté haciendo ahora
       if (currentSale.current !== sale) return
 
-      clearFilters()
       form.reset()
       navigate("/dashboard")
     } catch {

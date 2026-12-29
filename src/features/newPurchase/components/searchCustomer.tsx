@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
+import { useNavigate } from "react-router-dom"
 import type { Customer } from "@/features/customer/types/customerTypes"
 import { useCustomerStore } from "@/app/stores/customers/customerStore"
+import { useCustomerSearch } from "@/features/newPurchase/hooks/useCustomerSearch"
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from "@/components/ui/command"
 import { Input } from "@/components/ui/input"
 import { FormControl } from "@/components/ui/form"
@@ -19,24 +21,13 @@ export function SearchCustomer({
   const [inputValue, setInputValue] = useState("")
   const [isFocused, setIsFocused] = useState(false)
 
-  const {
-    isLoading,
-    setSearchWithDebounce,
-    setSelectedCustomer,
-    filteredCustomers,
-  } = useCustomerStore()
-
-
-  useEffect(() => {
-    const trimmed = inputValue.trim()
-    if (trimmed !== "") {
-      setSearchWithDebounce(inputValue)
-    }
-  }, [inputValue])
+  const { setSelectedCustomer } = useCustomerStore()
+  const { customers, isLoading } = useCustomerSearch(inputValue)
+  const navigate = useNavigate()
 
   const handleSelect = (customer: Customer) => {
     setSelectedCustomer(customer)
-    setSearchWithDebounce(`${customer.customer_first_name} ${customer.customer_last_name}`)
+    navigate(`/nueva-compra/${encodeURIComponent(customer.customer_document)}`, { replace: true })
     setIsFocused(false)
   }
 
@@ -70,7 +61,7 @@ export function SearchCustomer({
               <CommandList>
                 <CommandEmpty>No se enctraron resultados</CommandEmpty>
                 <CommandGroup>
-                  {(filteredCustomers ?? []).map((customer) => (
+                  {customers.map((customer) => (
                     <CommandItem
                       key={customer.customer_document}
                       value={customer.customer_document}

@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import type { UserEvent } from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test, vi } from "vitest";
+import { useCustomerStore } from "@/app/stores/customers/customerStore";
 import { usePurchaseStore } from "@/app/stores/purchaseStore";
 import { CustomerService } from "@/features/customer/services/customerService";
 import { db, IDS } from "@/test/db";
@@ -190,7 +191,7 @@ test("un segundo envío mientras se registra la venta no abandona la pantalla", 
     fireEvent.submit(form);
   });
   await waitFor(() => expect(sale.requests).toHaveLength(1));
-  expect(router.state.location.pathname).toBe("/nueva-compra");
+  expect(router.state.location.pathname).toBe("/nueva-compra/900000001");
 
   sale.respond(HttpResponse.error());
   await expectToasts("No se pudo conectar con el servidor");
@@ -279,7 +280,7 @@ test("una venta confirmada tras cambiar de cliente no abandona la venta nueva", 
 
   sale.respond(HttpResponse.json({}));
   await expectToasts("Venta creada correctamente");
-  expect(router.state.location.pathname).toBe("/nueva-compra");
+  expect(router.state.location.pathname).toBe("/nueva-compra/900000002");
   expect(screen.getByLabelText("Duración de Compra (días)")).toHaveValue(30);
 });
 
@@ -393,4 +394,127 @@ test("el resumen muestra subtotal, IVA, envío y total", async () => {
   expectTotals("Productos seleccionados");
   await goNext(user);
   expectTotals("Resumen de Costos");
+});
+
+test("carga el cliente a partir de la URL", async () => {
+  renderApp("/nueva-compra/900000001", { history: [] });
+  expect(await screen.findByText(/Nueva Venta Ana Prueba/)).toBeInTheDocument();
+});
+
+test("elegir otro cliente actualiza la URL y conserva el formulario", async () => {
+  const { user, router } = renderApp("/nueva-compra/900000002");
+  await screen.findByText(/Nueva Venta Luis Ejemplo/);
+  await fillDetails(user);
+  await selectCustomer(user);
+  expect(await screen.findByText(/Nueva Venta Ana Prueba/)).toBeInTheDocument();
+  expect(router.state.location.pathname).toBe("/nueva-compra/900000001");
+  expect(screen.getByLabelText("Duración de Compra (días)")).toHaveValue(30);
+});
+
+test("elegir un cliente en la búsqueda no lo vuelve a consultar", async () => {
+  const searches: (string | null)[] = [];
+  server.use(
+    http.get("*/v1/customer/customers", ({ request }) => {
+      // Sin respuesta propia: atiende la API simulada
+      searches.push(new URL(request.url).searchParams.get("search"));
+    }),
+  );
+  const { user, router } = renderApp("/nueva-compra");
+  await selectCustomer(user);
+  await waitFor(() => expect(router.state.location.pathname).toBe("/nueva-compra/900000001"));
+  expect(await screen.findByText(/Compra del/)).toBeInTheDocument();
+  expect(searches).toEqual(["Ana"]);
+});
+
+test.each([
+  ["900000003", "El cliente está inactivo y no se le puede registrar una venta"],
+  ["999999999", "No se encontró un cliente con el documento 999999999"],
+])("la URL con el cliente %s muestra un aviso", async (document, message) => {
+  renderApp(`/nueva-compra/${document}`);
+  await expectToasts(message);
+  expect(screen.getByRole("tab", { name: "Productos" })).toBeDisabled();
+});
+
+test("si no se puede consultar el cliente de la URL, muestra el motivo", async () => {
+  server.use(http.get("*/v1/customer/customers", () => HttpResponse.error()));
+  renderApp("/nueva-compra/900000001");
+  await expectToasts("No se pudo conectar con el servidor");
+  expect(screen.getByRole("tab", { name: "Productos" })).toBeDisabled();
+});
+
+test("encuentra al cliente aunque otro documento lo contenga", async () => {
+  db.customers.unshift({ ...db.customers[1], customer_document: "9000000010" });
+  renderApp("/nueva-compra/900000001");
+  expect(await screen.findByText(/Nueva Venta Ana Prueba/)).toBeInTheDocument();
+});
+
+test("una URL sin resultado no deja la venta del cliente anterior", async () => {
+  const { router } = renderApp("/nueva-compra/900000001");
+  await screen.findByText(/Nueva Venta Ana Prueba/);
+  await act(() => router.navigate("/nueva-compra/999999999"));
+  await expectToasts("No se encontró un cliente con el documento 999999999");
+  expect(screen.queryByText(/Nueva Venta Ana Prueba/)).not.toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Productos" })).toBeDisabled();
+});
+
+test.each(["/nueva-compra/900000002", "/clientes"])(
+  "ignora al cliente de la URL si responde tras ir a %s",
+  async (path) => {
+    let respond = () => {};
+    const held = new Promise<void>((resolve) => (respond = resolve));
+    server.use(
+      http.get("*/v1/customer/customers", async ({ request }) => {
+        if (new URL(request.url).searchParams.get("search") === "900000001") await held;
+      }),
+    );
+    const search = vi.spyOn(CustomerService, "getCustomers");
+    const { router } = renderApp("/nueva-compra/900000001");
+    await waitFor(() => expect(search).toHaveBeenCalled());
+    await act(() => router.navigate(path));
+    if (path !== "/clientes") await screen.findByText(/Nueva Venta Luis Ejemplo/);
+
+    respond();
+    await act(async () => {
+      await search.mock.results[0].value;
+    });
+    expect(useCustomerStore.getState().selectedCustomer?.customer_document).not.toBe("900000001");
+    search.mockRestore();
+  },
+);
+
+test("muestra los resultados de la última búsqueda", async () => {
+  let respond = () => {};
+  const held = new Promise<void>((resolve) => (respond = resolve));
+  server.use(
+    http.get("*/v1/customer/customers", async ({ request }) => {
+      if (new URL(request.url).searchParams.get("search") === "Ana") await held;
+    }),
+  );
+  const search = vi.spyOn(CustomerService, "getCustomers");
+  const { user } = renderApp("/nueva-compra");
+  await user.type(screen.getByLabelText("Cliente"), "Ana");
+  await waitFor(() => expect(search).toHaveBeenCalledWith(expect.objectContaining({ search: "Ana" })));
+  await user.clear(screen.getByLabelText("Cliente"));
+  await user.type(screen.getByLabelText("Cliente"), "Luis");
+  expect(await screen.findByRole("option", { name: /Luis Ejemplo/ })).toBeInTheDocument();
+
+  respond();
+  await act(async () => {
+    await Promise.all(search.mock.results.map((result) => result.value));
+  });
+  expect(screen.getByRole("option", { name: /Luis Ejemplo/ })).toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: /Ana Prueba/ })).not.toBeInTheDocument();
+  search.mockRestore();
+});
+
+test("buscar en Nueva venta no hereda la página ni la sede de Clientes", async () => {
+  const { filters } = useCustomerStore.getState();
+  useCustomerStore.setState({
+    pageIndex: 3,
+    filters: { ...filters, branch: db.customers[1].branch },
+  });
+  const { user } = renderApp("/nueva-compra");
+  await selectCustomer(user);
+  expect(await screen.findByText(/Nueva Venta Ana Prueba/)).toBeInTheDocument();
+  expect(useCustomerStore.getState().search).toBe("");
 });

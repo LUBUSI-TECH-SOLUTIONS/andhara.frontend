@@ -16,8 +16,7 @@ export const CustomerActions = ({row}: CustomerActionsProps) => {
   const customer = row.original
   const {
     openEditDialog, 
-    toggleCustomerStatus, 
-    setSelectedCustomer 
+    toggleCustomerStatus
   } = useCustomerStore()
   const navigate = useNavigate()
   const newStatus = !customer.customer_state;
@@ -28,16 +27,6 @@ export const CustomerActions = ({row}: CustomerActionsProps) => {
     }catch (error) {
       console.error("Error toggling customer state:", error)
       toast.error("Error al cambiar el estado del cliente")
-    }
-  }
-
-  const handleNewPurchaseWithCustomer = async () => {
-    try {
-      setSelectedCustomer(customer)
-      navigate(`/nueva-compra/${customer.customer_document}`)
-    } catch (error) {
-      console.error("Error opening purchase modal:", error)
-      toast.error("Error al abrir el modal de compra")
     }
   }
 
@@ -55,7 +44,9 @@ export const CustomerActions = ({row}: CustomerActionsProps) => {
           <Edit className="mr-2 h-4 w-4" />
           Editar
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => handleNewPurchaseWithCustomer()}>
+        <DropdownMenuItem
+          disabled={!customer.customer_state}
+          onClick={() => navigate(`/nueva-compra/${customer.customer_document}`)}>
           <ShoppingCart className="mr-2 h-4 w-4" />
           Agregar venta
         </DropdownMenuItem>
