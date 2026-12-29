@@ -121,6 +121,18 @@ Se corrigen sobre el código actual, sin cambiar todavía la arquitectura. Si ap
 - Nueva compra también usa productos: su lectura se cambia al hook nuevo en esta misma etapa, para no mantener dos fuentes.
 - Documentar el patrón en `CLAUDE.md` con Productos como ejemplo.
 
+#### Errores que se corrigen
+
+| # | Problema | Comportamiento esperado |
+|---|---|---|
+| 21 | Editar un producto reenvía el stock de todas las sedes tal como estaba al cargar la lista. Corregir un nombre puede deshacer el descuento de una venta reciente | Solo se envían las sedes cuyo stock cambió la persona |
+| 22 | Vaciar un campo de stock guarda 0 | Se rechaza con "La cantidad es requerida" |
+| 23 | Si falla crear, editar o activar, el motivo queda detrás del diálogo; el éxito no se confirma | Un aviso por operación. El diálogo sigue abierto con los datos si falla |
+| 24 | "Limpiar filtros" puede dejar texto en el buscador | El buscador queda vacío |
+| 25 | Desactivar el último producto de la última página con el filtro "Activos" deja una página vacía | Se muestra la última página con datos |
+| 26 | La opción "IVA" del selector de columnas no hace nada | Muestra la columna IVA, oculta por defecto |
+| 27 | Si falla la carga de productos, Nueva venta dice "No hay productos disponibles" | Muestra el motivo y un botón "Reintentar" |
+
 ### Etapa 3. Migración
 Un módulo por PR, en este orden:
 1. **Clientes**, incluidos diagnósticos e historial.

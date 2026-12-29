@@ -1,7 +1,7 @@
 import { useFormContext } from "react-hook-form"
 import { useSaleCustomer } from "@/features/newPurchase/hooks/useSaleCustomer"
 import { usePurchaseStore } from "@/app/stores/purchaseStore"
-import { useProductStore } from "@/app/stores/productStore"
+import { useProducts } from "@/features/products"
 import { formatCurrency } from "@/lib/format"
 import { Card, CardContent } from "@/components/ui/card"
 import { PurchaseFormValue } from "@/features/dashboard/schema/purchaseSchema"
@@ -12,7 +12,7 @@ import { getSaleTotals } from "@/features/newPurchase/utils/sale"
 export const PurchaseSumary = () => {
   const saleCustomer = useSaleCustomer()
   const { watch } = useFormContext<PurchaseFormValue>()
-  const { allProducts } = useProductStore()
+  const allProducts = useProducts().data ?? []
   const { selectedProducts } = usePurchaseStore()
 
   const purchaseDuration = watch("purchase_duration")

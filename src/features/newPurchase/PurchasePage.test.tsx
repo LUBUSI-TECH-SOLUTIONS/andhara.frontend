@@ -363,6 +363,52 @@ test("no muestra productos inactivos", async () => {
   expect(screen.queryByRole("heading", { name: "Jabón Demo" })).not.toBeInTheDocument();
 });
 
+test("si no se pueden cargar los productos, dice el motivo y permite reintentar", async () => {
+  server.use(http.get("*/v1/product/products", () => HttpResponse.error(), { once: true }));
+  const { user } = renderApp("/nueva-compra");
+  await openProducts(user);
+  expect(await screen.findByText("No se pudo conectar con el servidor")).toBeInTheDocument();
+  expect(screen.queryByText("No hay productos disponibles")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Reintentar" }));
+  expect(await screen.findByRole("heading", { name: "Crema Demo" })).toBeInTheDocument();
+  expect(screen.queryByText("No se pudo conectar con el servidor")).not.toBeInTheDocument();
+});
+
+test("volver a la pestaña Productos trae el stock actual", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await openProducts(user);
+  expect((await productRow("Crema Demo")).getByText("5")).toBeInTheDocument();
+
+  db.products[0].stock.find((s) => s.id_branch === IDS.bogota)!.quantity = 2;
+  await user.click(screen.getByRole("tab", { name: "Detalle" }));
+  await user.click(screen.getByRole("tab", { name: "Productos" }));
+
+  const crema = await productRow("Crema Demo");
+  expect(await crema.findByText("2")).toBeInTheDocument();
+});
+
+test("el resumen conserva los precios aunque el carrito espere más de 5 minutos", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await fillSale(user);
+  // Solo se simulan los temporizadores mientras pasa el tiempo; user-event necesita los reales
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Detalle" }));
+    await act(async () => {
+      vi.advanceTimersByTime(6 * 60 * 1000);
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+
+  // La nueva consulta queda sin respuesta: los precios solo pueden salir de lo ya cargado
+  const products = hold("get", "*/v1/product/products");
+  await user.click(screen.getByRole("tab", { name: "Resumen" }));
+  await waitFor(() => expect(products.requests).toHaveLength(1));
+  const costs = within(screen.getByRole("heading", { name: "Resumen de Costos" }).parentElement!);
+  expect(costs.getByText("Total:").parentElement).toHaveTextContent(/\$ 23\.800(,00)?$/);
+});
+
 /** Cada importe aparece junto a su etiqueta. Los decimales de COP dependen de la versión de Node. */
 const expectTotals = (title: string) => {
   const section = within(screen.getByRole("heading", { name: title }).parentElement!);
