@@ -8,7 +8,7 @@ import { db, IDS } from "@/test/db";
 import { expectToasts } from "@/test/expectToasts";
 import { server } from "@/test/server";
 import type { Product, ProductUpdate } from "../types/productTypes";
-import { useCreateProduct, useProducts, useSetProductActive, useUpdateProduct } from "./queries";
+import { productKeys, useCreateProduct, useProducts, useSetProductActive, useUpdateProduct } from "./queries";
 
 let listRequests = 0;
 
@@ -128,5 +128,99 @@ describe("con error", () => {
     const result = await renderMutation(useSetProductActive);
 
     await expectFailure(result, () => result.current.mutation.mutateAsync({ id: IDS.crema, active: false }));
+  });
+});
+
+describe("la lista en memoria", () => {
+  /** Cada petición de la lista queda en espera: `answer` responde la que ocupa ese lugar. */
+  const holdList = () => {
+    const pending: ((response: Response) => void)[] = [];
+    server.use(
+      http.get("*/v1/product/products", () => new Promise<Response>((resolve) => void pending.push(resolve))),
+    );
+    return { pending, answer: (index: number, products: Product[]) => pending[index](HttpResponse.json(products)) };
+  };
+
+  const setup = () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(
+      () => ({
+        products: useProducts(),
+        create: useCreateProduct(),
+        update: useUpdateProduct(),
+        setActive: useSetProductActive(),
+      }),
+      { wrapper },
+    );
+    return { client, result };
+  };
+
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+  test("una lista pedida antes de guardar no reemplaza lo guardado", async () => {
+    const list = holdList();
+    const { client, result } = setup();
+    const old = structuredClone(db.products);
+    await waitFor(() => expect(list.pending).toHaveLength(1));
+    list.answer(0, old);
+    await waitFor(() => expect(result.current.products.isSuccess).toBe(true));
+
+    act(() => void client.invalidateQueries({ queryKey: productKeys.all }));
+    await waitFor(() => expect(list.pending).toHaveLength(2));
+    await act(() => result.current.update.mutateAsync({ id: IDS.crema, product: productData() }));
+    list.answer(1, old);
+    await settle();
+
+    expect(result.current.products.data?.[0].product_name).toBe("Gel Demo");
+    expect(list.pending).toHaveLength(3);
+  });
+
+  test("si la primera lista venía en camino, se pide otra después de crear", async () => {
+    const list = holdList();
+    const { result } = setup();
+    const old = structuredClone(db.products);
+    await waitFor(() => expect(list.pending).toHaveLength(1));
+
+    await act(() => result.current.create.mutateAsync(newProduct()));
+    await waitFor(() => expect(list.pending).toHaveLength(2));
+    list.answer(0, old);
+    await settle();
+    // Sin una lista previa no se inventa una con solo el producto nuevo
+    expect(result.current.products.data).toBeUndefined();
+
+    list.answer(1, db.products);
+    await waitFor(() => expect(result.current.products.data).toHaveLength(3));
+  });
+
+  test("crear no repite un producto que ya está en la lista", async () => {
+    const result = await renderMutation(useCreateProduct);
+    server.use(http.post("*/v1/product/create-product", () => HttpResponse.json(db.products[0])));
+
+    await act(() => result.current.mutation.mutateAsync(newProduct()));
+
+    await expectReloading(result);
+    expect(result.current.products.data).toHaveLength(2);
+  });
+
+  test("crear agrega el producto sin esperar la recarga", async () => {
+    const result = await renderMutation(useCreateProduct);
+
+    await act(() => result.current.mutation.mutateAsync(newProduct()));
+
+    await expectReloading(result);
+    expect(result.current.products.data?.[2].product_name).toBe("Gel Demo");
+  });
+
+  test("activar no depende del contenido de la respuesta", async () => {
+    server.use(http.patch("*/v1/product/toggle-product/:id", () => HttpResponse.json("ok")));
+    const result = await renderMutation(useSetProductActive);
+
+    await act(() => result.current.mutation.mutateAsync({ id: IDS.crema, active: false }));
+
+    await expectReloading(result);
+    expect(result.current.products.data?.[0]).toEqual({ ...db.products[0], product_state: false });
   });
 });

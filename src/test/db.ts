@@ -11,6 +11,7 @@ export const CREDENTIALS = { email: "admin@demo.com", password: "demo1234" };
 export const IDS = {
   bogota: "90a2fc99-1ada-4797-b6c0-b132c5430f90",
   valledupar: "885d040f-272c-43f4-b5e3-33cbc7692fd0",
+  palmira: "fffe60df-52d8-4717-949e-58ed108f998e",
   crema: "11111111-1111-4111-8111-111111111111",
   jabon: "22222222-2222-4222-8222-222222222222",
   diagnostico: "33333333-3333-4333-8333-333333333333",

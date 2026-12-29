@@ -152,7 +152,10 @@ export const getColumns = ({ sort, onSort, onEdit, onToggle, isLoading }: Column
     {
       accessorKey: "vat",
       header: "IVA",
-      cell: ({ row }) => <div className="text-right">{formatPercent(row.original.vat ?? 0)}</div>,
+      cell: ({ row }) => {
+        const { vat } = row.original
+        return <div className="text-right">{vat == null ? "-" : formatPercent(vat)}</div>
+      },
     },
     {
       accessorKey: "product_state",

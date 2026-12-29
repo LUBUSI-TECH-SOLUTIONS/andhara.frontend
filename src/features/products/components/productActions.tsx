@@ -1,3 +1,4 @@
+import { useIsSavingProducts } from "@/features/products/api/queries"
 import type { Product } from "@/features/products/types/productTypes"
 
 import { Button } from "@/components/ui/button"
@@ -11,6 +12,9 @@ interface ProductActionsProps {
 }
 
 export const ProductActions = ({ product, onEdit, onToggle }: ProductActionsProps) => {
+  // Se lee aquí y no en las columnas: recrearlas cerraría los menús abiertos
+  const isSaving = useIsSavingProducts()
+
   return (
     // Sin modal={false}, la página queda sin responder al cerrar el diálogo que abre el menú
     <DropdownMenu modal={false}>
@@ -21,11 +25,11 @@ export const ProductActions = ({ product, onEdit, onToggle }: ProductActionsProp
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={() => onEdit(product)}>
+        <DropdownMenuItem disabled={isSaving} onSelect={() => onEdit(product)}>
           <Edit className="mr-2 h-4 w-4" />
           Editar
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => onToggle(product)}>
+        <DropdownMenuItem disabled={isSaving} onSelect={() => onToggle(product)}>
           <Power className="mr-2 h-4 w-4" />
           {product.product_state ? "Desactivar" : "Activar"}
         </DropdownMenuItem>

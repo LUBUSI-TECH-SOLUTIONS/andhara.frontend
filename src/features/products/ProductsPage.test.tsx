@@ -1,14 +1,12 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
-import { expect, test } from "vitest";
+import { delay, http, HttpResponse } from "msw";
+import { describe, expect, test } from "vitest";
 import { queryClient } from "@/app/queryClient";
 import { db, IDS } from "@/test/db";
 import { expectToasts } from "@/test/expectToasts";
 import { renderApp } from "@/test/renderApp";
 import { server } from "@/test/server";
-
-const PALMIRA = "fffe60df-52d8-4717-949e-58ed108f998e";
 
 const row = (name: string) => screen.findByRole("row", { name: new RegExp(name) });
 
@@ -51,6 +49,29 @@ const fillGel = async (user: UserEvent) => {
   await fill(user, "Precio Venta", "9000");
 };
 
+/** Desde aquí, la lista no vuelve a responder: la pantalla solo sabe lo que confirmó cada operación. */
+const stopReloads = () =>
+  server.use(
+    http.get("*/v1/product/products", async () => {
+      await delay("infinite");
+      return HttpResponse.json([]);
+    }),
+  );
+
+/** Deja la petición sin respuesta hasta llamar a `respond`. */
+const hold = (method: "put" | "patch" | "post", path: string) => {
+  let respond: (response: Response) => void = () => {};
+  const response = new Promise<Response>((resolve) => (respond = resolve));
+  const requests: Request[] = [];
+  server.use(
+    http[method](path, ({ request }) => {
+      requests.push(request);
+      return response;
+    }),
+  );
+  return { respond, requests };
+};
+
 const dialogClosed = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
 test("ordena por precio de venta", async () => {
@@ -90,7 +111,7 @@ test("crea un producto", async () => {
       product_state: true,
     }),
   );
-  expect(stockOf(2)).toEqual({ [IDS.bogota]: 7, [IDS.valledupar]: 0, [PALMIRA]: 0 });
+  expect(stockOf(2)).toEqual({ [IDS.bogota]: 7, [IDS.valledupar]: 0, [IDS.palmira]: 0 });
   await dialogClosed();
   expect(await row("Gel Demo")).toBeInTheDocument();
 });
@@ -119,7 +140,7 @@ test("editar el nombre no toca el stock", async () => {
   await fill(user, "Nombre", "Crema Nueva");
   await save(user);
   await waitFor(() => expect(db.products[0].product_name).toBe("Crema Nueva"));
-  expect(stockOf(0)).toEqual({ [IDS.bogota]: 1, [IDS.valledupar]: 1, [PALMIRA]: 1 });
+  expect(stockOf(0)).toEqual({ [IDS.bogota]: 1, [IDS.valledupar]: 1, [IDS.palmira]: 1 });
 });
 
 test("editar una sede solo cambia esa sede", async () => {
@@ -129,7 +150,7 @@ test("editar una sede solo cambia esa sede", async () => {
   await fill(user, "Sede Bogota", "9");
   await save(user);
   await waitFor(() => expect(stockOf(0)[IDS.bogota]).toBe(9));
-  expect(stockOf(0)).toEqual({ [IDS.bogota]: 9, [IDS.valledupar]: 1, [PALMIRA]: 1 });
+  expect(stockOf(0)).toEqual({ [IDS.bogota]: 9, [IDS.valledupar]: 1, [IDS.palmira]: 1 });
 });
 
 test("un stock vacío no se guarda", async () => {
@@ -240,24 +261,16 @@ test("una recarga no borra lo que se está escribiendo", async () => {
   expect(screen.getByLabelText("Nombre")).toHaveValue("Crema Nueva");
   await save(user);
   await waitFor(() => expect(db.products[0].product_name).toBe("Crema Nueva"));
-  expect(stockOf(0)).toEqual({ [IDS.bogota]: 1, [IDS.valledupar]: 1, [PALMIRA]: 1 });
+  expect(stockOf(0)).toEqual({ [IDS.bogota]: 1, [IDS.valledupar]: 1, [IDS.palmira]: 1 });
 });
 
 test("un guardado lento no cierra otro diálogo", async () => {
-  let respond: (response: Response) => void = () => {};
-  const response = new Promise<Response>((resolve) => (respond = resolve));
-  let requests = 0;
-  server.use(
-    http.post("*/v1/product/create-product", () => {
-      requests += 1;
-      return response;
-    }),
-  );
+  const { respond, requests } = hold("post", "*/v1/product/create-product");
   const { user } = renderApp("/productos");
   await openNew(user);
   await fillGel(user);
   await save(user);
-  await waitFor(() => expect(requests).toBe(1));
+  await waitFor(() => expect(requests).toHaveLength(1));
   await user.keyboard("{Escape}");
   await dialogClosed();
   await openNew(user);
@@ -299,4 +312,96 @@ test("la página responde después de cerrar el diálogo de edición", async () 
   await user.keyboard("{Escape}");
   await dialogClosed();
   expect(document.body.style.pointerEvents).not.toBe("none");
+});
+
+describe("sin esperar la recarga, la pantalla usa lo que confirmó la API", () => {
+  const edit = async (user: UserEvent, label: string, value: string) => {
+    await openMenu(user, "Crema Demo", "Editar");
+    await fill(user, label, value);
+    await save(user);
+    await dialogClosed();
+  };
+
+  test("volver a editar conserva el precio recién guardado", async () => {
+    const { user } = renderApp("/productos");
+    await row("Crema Demo");
+    stopReloads();
+    await edit(user, "Precio Venta", "12345");
+    await edit(user, "Descripción", "Otra descripción");
+    expect(db.products[0]).toMatchObject({ product_description: "Otra descripción", sale_price: 12345 });
+  });
+
+  test("editar después de desactivar no lo vuelve a activar", async () => {
+    const { user } = renderApp("/productos");
+    await row("Crema Demo");
+    stopReloads();
+    await openMenu(user, "Crema Demo", "Desactivar");
+    await expectToasts("Producto desactivado correctamente");
+    await edit(user, "Descripción", "Otra descripción");
+    expect(db.products[0]).toMatchObject({ product_description: "Otra descripción", product_state: false });
+  });
+
+  test("devolver el stock a su valor anterior sí se guarda", async () => {
+    const { user } = renderApp("/productos");
+    await row("Crema Demo");
+    stopReloads();
+    await edit(user, "Sede Bogota", "9");
+    expect(stockOf(0)[IDS.bogota]).toBe(9);
+    await edit(user, "Sede Bogota", "5");
+    expect(stockOf(0)[IDS.bogota]).toBe(5);
+  });
+
+  test("si la recarga falla, la fila muestra el valor guardado", async () => {
+    const { user } = renderApp("/productos");
+    await row("Crema Demo");
+    server.use(http.get("*/v1/product/products", () => HttpResponse.json({}, { status: 500 })));
+    await edit(user, "Precio Venta", "12345");
+    expect(await screen.findByRole("alert")).toHaveTextContent("El servidor tuvo un problema");
+    expect(await row("Crema Demo")).toHaveTextContent("12.345");
+  });
+});
+
+describe("mientras se guarda un producto, no se puede editar ni activar otro", () => {
+  const actions = () => ["Editar", "Desactivar"].map((name) => screen.getByRole("menuitem", { name }));
+
+  const expectBlockedUntil = async (user: UserEvent, respond: () => void) => {
+    await user.click(within(await row("Crema Demo")).getByRole("button", { name: "Abrir menú" }));
+    await screen.findByRole("menuitem", { name: "Editar" });
+    actions().forEach((item) => expect(item).toHaveAttribute("aria-disabled", "true"));
+    expect(screen.getByRole("button", { name: "Nuevo Producto" })).toBeEnabled();
+    respond();
+    await waitFor(() => actions().forEach((item) => expect(item).not.toHaveAttribute("aria-disabled")));
+  };
+
+  const responses: [string, () => Response][] = [
+    ["éxito", () => HttpResponse.json(db.products[0])],
+    ["fallo", () => HttpResponse.json({}, { status: 500 })],
+  ];
+
+  test.each(responses)("al editar, hasta el %s", async (_, response) => {
+    const { respond, requests } = hold("put", "*/v1/product/update-product/:id");
+    const { user } = renderApp("/productos");
+    await openMenu(user, "Crema Demo", "Editar");
+    await save(user);
+    await waitFor(() => expect(requests).toHaveLength(1));
+    await user.keyboard("{Escape}");
+    await dialogClosed();
+    await expectBlockedUntil(user, () => respond(response()));
+  });
+
+  test.each(responses)("al desactivar, hasta el %s", async (_, response) => {
+    const { respond, requests } = hold("patch", "*/v1/product/toggle-product/:id");
+    const { user } = renderApp("/productos");
+    // El que cambia es otro producto: el menú de Crema Demo conserva "Desactivar"
+    await openMenu(user, "Jabón Demo", "Desactivar");
+    await waitFor(() => expect(requests).toHaveLength(1));
+    await expectBlockedUntil(user, () => respond(response()));
+  });
+});
+
+test("un producto sin IVA muestra un guion", async () => {
+  delete db.products[0].vat;
+  localStorage.setItem("product-table-column-visibility", JSON.stringify({ vat: true }));
+  renderApp("/productos");
+  expect(within(await row("Crema Demo")).getByRole("cell", { name: "-" })).toBeInTheDocument();
 });

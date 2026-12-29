@@ -1,7 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { productApi } from "@/features/products/api/productApi"
-import type { ProductUpdate } from "@/features/products/types/productTypes"
+import type { Product, ProductUpdate } from "@/features/products/types/productTypes"
 
 export const productKeys = { all: ["products"] as const }
 
@@ -22,16 +22,36 @@ const useReloadProducts = () => {
   }
 }
 
+// La recarga puede tardar o fallar: lo confirmado se escribe ya en la lista. Con la fila
+// vieja, la siguiente edición enviaría los valores anteriores.
+// Antes se cancela la lista en curso, que pudo pedirse antes del cambio. Invalidar no
+// alcanza: si todavía no hay datos, se queda con esa misma petición
+const useSaveInList = () => {
+  const queryClient = useQueryClient()
+  return async (change: (products: Product[]) => Product[]) => {
+    await queryClient.cancelQueries({ queryKey: productKeys.all })
+    queryClient.setQueryData<Product[]>(productKeys.all, (products) => products && change(products))
+  }
+}
+
+/** Hay una operación de productos sin terminar: la lista puede tener valores anteriores. */
+export const useIsSavingProducts = () => useIsMutating({ mutationKey: productKeys.all }) > 0
+
 const showError = (error: Error) => {
   toast.error(error.message)
 }
 
 export const useCreateProduct = () => {
   const reload = useReloadProducts()
+  const saveInList = useSaveInList()
   return useMutation({
+    mutationKey: productKeys.all,
     mutationFn: productApi.create,
-    onSuccess: () => {
+    onSuccess: async (created) => {
       toast.success("Producto creado correctamente")
+      await saveInList((products) =>
+        products.some((p) => p.id_product === created.id_product) ? products : [...products, created],
+      )
     },
     onError: showError,
     onSettled: reload,
@@ -40,10 +60,13 @@ export const useCreateProduct = () => {
 
 export const useUpdateProduct = () => {
   const reload = useReloadProducts()
+  const saveInList = useSaveInList()
   return useMutation({
+    mutationKey: productKeys.all,
     mutationFn: ({ id, product }: { id: string; product: ProductUpdate }) => productApi.update(id, product),
-    onSuccess: () => {
+    onSuccess: async (updated, { id }) => {
       toast.success("Producto actualizado correctamente")
+      await saveInList((products) => products.map((p) => (p.id_product === id ? updated : p)))
     },
     onError: showError,
     onSettled: reload,
@@ -52,10 +75,15 @@ export const useUpdateProduct = () => {
 
 export const useSetProductActive = () => {
   const reload = useReloadProducts()
+  const saveInList = useSaveInList()
   return useMutation({
+    mutationKey: productKeys.all,
     mutationFn: ({ id, active }: { id: string; active: boolean }) => productApi.setActive(id, active),
-    onSuccess: (_, { active }) => {
+    onSuccess: async (_, { id, active }) => {
       toast.success(active ? "Producto activado correctamente" : "Producto desactivado correctamente")
+      await saveInList((products) =>
+        products.map((p) => (p.id_product === id ? { ...p, product_state: active } : p)),
+      )
     },
     onError: showError,
     onSettled: reload,
