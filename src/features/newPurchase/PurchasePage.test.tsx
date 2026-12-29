@@ -104,3 +104,21 @@ test("un producto sin stock no se puede agregar", async () => {
   expect(jabon.getByText("Sin Stock")).toBeInTheDocument();
   expect(jabon.getByRole("button", { name: "Aumentar" })).toBeDisabled();
 });
+
+test("un saldo negativo no deja avanzar", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await selectCustomer(user);
+  await fillDetails(user);
+  await user.clear(screen.getByLabelText("Saldo Restante"));
+  await user.type(screen.getByLabelText("Saldo Restante"), "-5000");
+  expect(await screen.findByText("El saldo no puede ser negativo")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Siguiente" })).toBeDisabled();
+});
+
+test("sin productos no se puede crear la venta", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await selectCustomer(user);
+  await fillDetails(user);
+  await user.click(screen.getByRole("tab", { name: "Resumen" }));
+  expect(screen.getByRole("button", { name: "Crear Venta" })).toBeDisabled();
+});

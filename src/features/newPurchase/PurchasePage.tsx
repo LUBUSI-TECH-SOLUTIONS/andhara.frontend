@@ -123,6 +123,8 @@ export const PurchasePage = () => {
                       className="w-full mt-4"
                       disabled={
                         !form.formState.isValid
+                        || !selectedCustomer
+                        || selectedProducts.length === 0
                         || isLoading
                       }>
                       {isLoading ? "Cargando..." : "Crear Venta"}
