@@ -1,8 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test } from "vitest";
-import { db } from "@/test/db";
+import { CREDENTIALS, db } from "@/test/db";
 import { expectToasts } from "@/test/expectToasts";
 import { renderApp } from "@/test/renderApp";
 import { server } from "@/test/server";
@@ -121,4 +121,37 @@ test.each([
 
   expect(screen.getByRole("dialog")).toBeInTheDocument();
   expect(screen.getByLabelText("Comentario")).toHaveValue("Confirmar la entrega");
+});
+
+test("los diagnósticos se piden una vez y con sesión", async () => {
+  let requests = 0;
+  // Sin respuesta propia: contesta la API simulada
+  server.use(
+    http.get("*/v2/diagnoses/list-all", () => {
+      requests++;
+    }),
+  );
+  const { user, router } = renderApp("/login", { token: null });
+  await user.type(screen.getByPlaceholderText("Correo"), CREDENTIALS.email);
+  await user.type(screen.getByPlaceholderText("Contraseña"), CREDENTIALS.password);
+  expect(requests).toBe(0);
+
+  await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
+  expect(await screen.findByRole("cell", { name: /Ana Prueba/ })).toBeInTheDocument();
+  expect(requests).toBe(1);
+
+  await act(() => router.navigate("/clientes"));
+  expect(await screen.findByText("900000001")).toBeInTheDocument();
+  await act(() => router.navigate("/dashboard"));
+  expect(await screen.findByRole("cell", { name: /Ana Prueba/ })).toBeInTheDocument();
+  expect(requests).toBe(1);
+});
+
+test("Nuevo cliente abre un solo diálogo", async () => {
+  const { user } = renderApp("/dashboard");
+
+  await user.click(await screen.findByRole("button", { name: "Nuevo cliente" }));
+
+  await screen.findAllByRole("dialog", { hidden: true });
+  expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
 });

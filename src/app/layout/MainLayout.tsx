@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react"
 import { Outlet } from "react-router-dom"
 import AppSidebar from "@/components/appSidebar"
 import SiteHeader from "@/components/siteHeader"
+import { CustomerDialog } from "@/features/customer/components/customerDialog"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { useAuthStore } from "@/app/stores/authStore"
 
@@ -52,6 +53,7 @@ const MainLayout = () => {
           className="p-5">
           <Outlet />
         </section>
+        <CustomerDialog />
       </SidebarInset>
     </SidebarProvider>
   )

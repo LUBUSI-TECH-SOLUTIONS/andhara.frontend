@@ -181,18 +181,14 @@ export const createActionsSlice: StateCreator<
   },
 
   fetchDiagnoses: async () => {
-    const { setIsLoading, setError, setDiagnosis } = get();
+    const { setError, setDiagnosis } = get();
     try {
-      setIsLoading(true);
       const response = await CustomerService.getCustomerDiagnostics();
       setDiagnosis(response.data || []);
     } catch (error: any) {
       const message = error.message || "Failed to fetch diagnoses";
       setError(message);
       toast.error(message);
-    }
-    finally {
-      setIsLoading(false);
     }
   }
 })

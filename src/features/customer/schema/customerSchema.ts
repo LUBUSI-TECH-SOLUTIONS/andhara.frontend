@@ -45,9 +45,6 @@ export const customerEschema = z.object({
       .email({ message: 'El correo debe tener un formato válido' })
       .refine((email) => email.includes('@'), {
         message: 'El correo debe incluir un @',
-      })
-      .refine((email) => email.endsWith('.com'), {
-        message: 'El correo debe terminar con .com',
       }),
   customer_diagnosis: z.array(z.string().min(1, { message: 'Debe seleccionar un diagnóstico' })).min(1, {
     message: 'Al menos un diagnóstico es requerido',

@@ -17,19 +17,21 @@ const pick = async (user: UserEvent, label: string, option: string) => {
   await user.click(await screen.findByRole("option", { name: option }));
 };
 
-// Clientes y diagnósticos comparten isLoading: la tabla se vuelve a dibujar hasta que
-// terminan las dos cargas, y una fila obtenida antes deja de existir
-const waitForCustomers = () =>
-  waitFor(() => {
-    expect(useCustomerStore.getState().isLoading).toBe(false);
-    expect(useCustomerStore.getState().allDiagnoses).not.toHaveLength(0);
-    expect(screen.getByText("900000001")).toBeInTheDocument();
-  });
+const waitForCustomers = () => screen.findByText("900000001");
 
 test("lista los clientes", async () => {
   renderApp("/clientes");
   await waitForCustomers();
   expect(screen.getByText("900000002")).toBeInTheDocument();
+});
+
+test("la carga de diagnósticos no da por terminada la de clientes", async () => {
+  server.use(http.get("*/v1/customer/customers", () => new Promise<Response>(() => {})));
+  renderApp("/clientes");
+
+  await waitFor(() => expect(useCustomerStore.getState().allDiagnoses).not.toHaveLength(0));
+
+  expect(screen.getByRole("button", { name: "Nuevo cliente" })).toBeDisabled();
 });
 
 // La tabla se vacía mientras carga: hay que comprobar ambas filas en el mismo momento

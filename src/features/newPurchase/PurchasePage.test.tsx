@@ -674,3 +674,15 @@ test("Clientes abre la venta aunque el documento tenga caracteres especiales", a
   expect(await screen.findByText(/Nueva Venta Ana Prueba/)).toBeInTheDocument();
   expect(router.state.location.pathname).toBe("/nueva-compra/AB%2F12");
 });
+
+test("un cliente nuevo abierto durante una venta empieza vacío", async () => {
+  renderApp("/nueva-compra/900000001");
+  expect(await screen.findByText("Nueva Venta Ana Prueba")).toBeInTheDocument();
+
+  act(() => useCustomerStore.getState().openNewDialog());
+
+  const dialog = await screen.findByRole("dialog", { name: "Crear Cliente" });
+  expect(within(dialog).getByLabelText("Documento")).toHaveValue("");
+  expect(within(dialog).getByLabelText("Nombre")).toHaveValue("");
+  expect(useCustomerStore.getState().selectedCustomer?.customer_document).toBe("900000001");
+});

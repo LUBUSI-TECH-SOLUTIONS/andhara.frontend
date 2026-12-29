@@ -29,7 +29,9 @@ export const CustomerDialog = () => {
     allDiagnoses
   } = useCustomerStore()
 
-  const isEditing = !!selectedCustomer
+  // El cliente elegido en una venta no es un cliente por editar
+  const editedCustomer = isEditDialogOpen ? selectedCustomer : null
+  const isEditing = !!editedCustomer
   const isOpen = isEditDialogOpen || isNewDialogOpen
 
   useEffect(() => {
@@ -78,22 +80,22 @@ export const CustomerDialog = () => {
   }
 
   useEffect(() => {
-    if (selectedCustomer) {
+    if (editedCustomer) {
       form.reset({
-        customer_document: selectedCustomer.customer_document,
-        document_type: selectedCustomer.document_type,
-        customer_first_name: selectedCustomer.customer_first_name,
-        customer_last_name: selectedCustomer.customer_last_name,
-        phone_number: selectedCustomer.phone_number,
-        email: selectedCustomer.email,
-        customer_diagnosis: selectedCustomer.customer_diagnosis?.map(d => String(d.id_diagnosis)) ?? [],
-        home_address: selectedCustomer.home_address,
-        customer_state: selectedCustomer.customer_state,
+        customer_document: editedCustomer.customer_document,
+        document_type: editedCustomer.document_type,
+        customer_first_name: editedCustomer.customer_first_name,
+        customer_last_name: editedCustomer.customer_last_name,
+        phone_number: editedCustomer.phone_number,
+        email: editedCustomer.email,
+        customer_diagnosis: editedCustomer.customer_diagnosis?.map(d => String(d.id_diagnosis)) ?? [],
+        home_address: editedCustomer.home_address,
+        customer_state: editedCustomer.customer_state,
         id_branch:
-          typeof selectedCustomer.branch ===
+          typeof editedCustomer.branch ===
             "string"
-            ? selectedCustomer.branch
-            : selectedCustomer.branch?.id_branch ?? undefined
+            ? editedCustomer.branch
+            : editedCustomer.branch?.id_branch ?? undefined
 
       })
     } else {
@@ -110,14 +112,14 @@ export const CustomerDialog = () => {
         id_branch: ""
       })
     }
-  }, [selectedCustomer, form, isOpen])
+  }, [editedCustomer, form, isOpen])
 
   const onSubmit = async (data: CustomerFormValue) => {
     try {
-      if (isEditing && selectedCustomer) {
+      if (isEditing && editedCustomer) {
         await updateCustomer({
-          customer_document: selectedCustomer.customer_document,
-          document_type: selectedCustomer.document_type,
+          customer_document: editedCustomer.customer_document,
+          document_type: editedCustomer.document_type,
           customer_first_name: data.customer_first_name,
           customer_last_name: data.customer_last_name,
           phone_number: data.phone_number,

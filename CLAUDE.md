@@ -79,7 +79,6 @@ server.use(http.post("*/v1/purchase/create", ...));   // simular un fallo en una
 
 - `src/test/db.ts`: datos ficticios. Se reinician después de cada prueba.
 - `src/test/handlers.ts`: API simulada, compartida con `dev:mock`. Si agregas una llamada a la API, simúlala aquí; las rutas sin simular responden 501.
-- En `/clientes`, clientes y diagnósticos comparten `isLoading`: espera a que terminen ambos antes de usar una fila (ver `waitForCustomers`).
 
 ## Forma de trabajo
 
