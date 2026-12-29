@@ -57,7 +57,7 @@ Reglas para el código nuevo o migrado. Un módulo sin migrar conserva su patró
 3. Estado local (diálogos, filtros de una pantalla): `useState`, salvo que lo use más de un componente lejano.
 4. Avisos: un solo lugar por operación. El éxito se muestra únicamente cuando la API confirma.
 5. Errores: las mutaciones siempre los propagan. Ninguna los oculta.
-6. Entre módulos: solo se importa desde `index.ts`. ESLint lo exige en los módulos migrados; al migrar uno, agrégalo en `eslint.config.js`.
+6. Entre módulos: solo se importa desde `index.ts`. ESLint lo exige en los módulos migrados; al migrar uno, agrega el nombre de su carpeta a `migratedModules` en `eslint.config.js`.
 7. `apiClient.ts` se conserva, y los servicios se mueven sin cambiar rutas ni parámetros.
 
 ## Módulo modelo
@@ -72,7 +72,7 @@ Al escribir (`api/queries.ts`):
 - En `onSuccess`, escribe en la caché lo que confirmó la API, cancelando antes la lectura en curso. Una fila vieja reenviaría valores anteriores al editarla.
 - Invalida en `onSettled`, también si falla, sin devolver la promesa.
 - Comparten `mutationKey`; con `useIsMutating`, las acciones de fila se deshabilitan mientras se guarda (`components/productActions.tsx`).
-- El stock cambia con las ventas: al editar, envía solo las sedes que la persona cambió.
+- El stock cambia con las ventas: al editar, envía solo las sedes que la persona cambió (`toUpdatePayload` en `utils/productPayload.ts`).
 
 En la pantalla:
 - Un diálogo nuevo por apertura, con `key`: así no hereda datos ni lo cierra un guardado anterior (`ProductsPage.tsx`).
