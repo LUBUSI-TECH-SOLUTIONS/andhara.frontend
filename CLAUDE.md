@@ -73,8 +73,11 @@ Al escribir (`api/queries.ts`):
 - Invalida en `onSettled`, también si falla, sin devolver la promesa.
 - Comparten `mutationKey`; con `useIsMutating`, las acciones de fila se deshabilitan mientras se guarda (`components/productActions.tsx`).
 - El stock cambia con las ventas: al editar, envía solo las sedes que la persona cambió (`toUpdatePayload` en `utils/productPayload.ts`).
+- `setQueryData` con una sola clave sirve porque Productos tiene una lista sin filtros en el servidor. Un módulo paginado o con búsqueda en la API, como Clientes, tiene una clave por consulta y necesita `setQueriesData`.
+- Si otro módulo cambia estos datos, como una venta cambia el stock, debe refrescarlos (`refreshProducts`).
 
 En la pantalla:
+- No dejes editar hasta la primera carga tras entrar (`isFetchedAfterMount` en `ProductsPage.tsx`): una fila vieja reenviaría valores anteriores.
 - Un diálogo nuevo por apertura, con `key`: así no hereda datos ni lo cierra un guardado anterior (`ProductsPage.tsx`).
 - Los menús que abren diálogos usan `modal={false}`; si no, la página queda sin responder al cerrarlos.
 - `networkMode: "always"` (`src/app/queryClient.ts`): sin red, falla y avisa, en vez de enviarse solo al volver la conexión.
