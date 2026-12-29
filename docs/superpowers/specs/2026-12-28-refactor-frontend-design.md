@@ -21,6 +21,7 @@ El resultado es bueno si, al terminar, se puede agregar un módulo nuevo copiand
 
 ### Fuera de alcance
 - La nueva implementación [Decidido]. Se diseña aparte, al terminar.
+- Permisos por rol: se atienden después del refactor, por decisión del responsable del proyecto [Decidido].
 - Cambios en el backend [Decidido]: lo desarrolla otro equipo. Lo que dependa de él se anota en un documento privado (sección 10).
 - Rediseño visual, cambio de textos (salvo los que se corrigen aquí) y cambio de rutas.
 - Terminar funciones incompletas: notificaciones, marketing, renovación del token, eliminación de usuarios y exportación a PDF.
@@ -145,7 +146,6 @@ Un módulo por PR, en este orden:
 Un módulo está migrado cuando cumple las reglas de la sección 5, su store anterior se eliminó y sus pruebas pasan.
 
 ### Etapa 4. Cierre
-- **Permisos por rol:** `/usuarios` y su enlace solo para `admin`. El rol se debe conservar al recargar: se guarda la respuesta del login.
 - Eliminar el código sin uso que quede. `DeleteAlert` y `deleteUser.tsx` se eliminan antes, al migrar Productos y Usuarios, porque dependen de sus stores. El resto: marketing, notificaciones de ejemplo, `dashboardStore`, y exportación a PDF. Queda en el historial de git.
 - Playwright con el recorrido completo de una venta: login, cliente, productos, resumen y venta creada, contra la API simulada.
 - Actualizar los pendientes del backend con lo que siga abierto.

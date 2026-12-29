@@ -50,7 +50,7 @@ Los seis primeros se reprodujeron sobre `fcc06d0` con la API simulada. El 27 se 
 ## Cambios visibles que conviene conocer
 
 - Al salir de Productos y volver, filtros, orden y página empiezan de cero. Hoy se conservan (regla 3 del diseño: estado local).
-- Durante una recarga la tabla sigue visible. Hoy se reemplaza por "Cargando productos...", que queda solo para la primera carga.
+- "Cargando productos..." se ve al entrar en la pantalla, hasta la primera respuesta. En las recargas posteriores a guardar, la tabla sigue visible; hoy también se reemplaza por ese texto.
 - La búsqueda filtra al escribir, sin la espera de 300 ms: es local.
 
 Riesgo que sigue abierto: si alguien cambia el stock de una sede mientras se vende en ella, gana el último valor guardado. Queda fuera de esta etapa.
