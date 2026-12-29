@@ -2,14 +2,27 @@ import { useEffect, useRef } from "react"
 import { Outlet } from "react-router-dom"
 import AppSidebar from "@/components/appSidebar"
 import SiteHeader from "@/components/siteHeader"
+import { CustomerDialog } from "@/features/customer/components/customerDialog"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { useAuthStore } from "@/app/stores/authStore"
+import { useCustomerStore } from "@/app/stores/customers/customerStore"
+import { customerManagementStore } from "@/app/stores/customerManagementStore"
 
 const MainLayout = () => {
   const { setLastActive } = useAuthStore()
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
   const isWaitingRef = useRef(false)
 
+  // Sin sesión, los diálogos se cierran: no deben reaparecer al volver a entrar
+  useEffect(() => {
+    return () => {
+      const { closeNewDialog, closeEditDialog } = useCustomerStore.getState()
+      closeNewDialog()
+      closeEditDialog()
+      // Cierra el seguimiento y olvida el cliente que se estaba viendo
+      customerManagementStore.getState().setIsCloseManagement()
+    }
+  }, [])
 
   useEffect(() => {
     const handleUserActivity = () => {
@@ -52,6 +65,7 @@ const MainLayout = () => {
           className="p-5">
           <Outlet />
         </section>
+        <CustomerDialog />
       </SidebarInset>
     </SidebarProvider>
   )

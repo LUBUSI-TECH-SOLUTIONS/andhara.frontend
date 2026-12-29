@@ -28,6 +28,16 @@ test("con contraseña incorrecta sigue en login y no guarda token", async () => 
   expect(localStorage.getItem("authToken")).toBeNull();
 });
 
+test("tras un intento fallido, el siguiente correcto entra al dashboard", async () => {
+  const { user } = renderApp("/login", { token: null });
+  await submitLogin(user, "incorrecta");
+  await screen.findByText("Correo o contraseña incorrectos");
+  await user.clear(screen.getByPlaceholderText("Contraseña"));
+  await user.type(screen.getByPlaceholderText("Contraseña"), CREDENTIALS.password);
+  await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
+  expect(await screen.findByText("Aquí puedes gestionar tus ventas y clientes.")).toBeInTheDocument();
+});
+
 test.each([
   ["sin token", null],
   ["con token vencido", createToken(-60)],

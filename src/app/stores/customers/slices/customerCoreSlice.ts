@@ -3,6 +3,7 @@ import { StateCreator } from "zustand";
 
 export interface CustomerCoreSlice {
   allDiagnoses: DiagnosisTypes[];
+  isLoadingDiagnoses: boolean;
   displayedCustomers: Customer[];
   selectedCustomer: Customer | null;
   customerPurchase: CustomerPurchase | null;
@@ -24,6 +25,7 @@ export const createCoreSlice: StateCreator<
   CustomerCoreSlice, [], [], CustomerCoreSlice
 > = (set) => ({
   allDiagnoses: [],
+  isLoadingDiagnoses: false,
   displayedCustomers: [],
 
   selectedCustomer: null,

@@ -123,10 +123,11 @@ export const createActionsSlice: StateCreator<
       const message = error.message || "Failed to create customer";
       setError(message);
       toast.error(message);
+      throw error;
     } finally {
       setIsLoading(false);
-      await fetchCustomers();
     }
+    await fetchCustomers();
   },
 
   updateCustomer: async (data) => {
@@ -134,23 +135,26 @@ export const createActionsSlice: StateCreator<
       fetchCustomers,
       closeEditDialog,
       setError,
-      setIsLoading
+      setIsLoading,
+      selectedCustomer: edited
     } = get()
 
     try {
       setIsLoading(true);
       await CustomerService.updateCustomer(data);
       setError(null);
-      closeEditDialog();
+      // Si ya se seleccionó otra cosa, como el cliente de una venta, no tocarla
+      if (get().selectedCustomer === edited) closeEditDialog();
       toast.success("Cliente actualizado correctamente");
     } catch (error: any) {
       const message = error.message || "Failed to update customer";
       setError(message);
       toast.error(message);
+      throw error;
     } finally {
       setIsLoading(false);
-      await fetchCustomers();
     }
+    await fetchCustomers();
   },
 
   toggleCustomerStatus: async (document, status) => {
@@ -164,30 +168,31 @@ export const createActionsSlice: StateCreator<
       setIsLoading(true);
       await CustomerService.toggleCustomer(document, status);
       setError(null);
-      toast.success("Estado del cliente cambiado correctamente");
+      toast.success(`Cliente ${status ? "activado" : "desactivado"} correctamente`);
     } catch (error: any) {
       const message = error.message || "Failed to toggle customer status";
       setError(message);
       toast.error(message);
+      throw error;
     } finally {
       setIsLoading(false);
-      await fetchCustomers();
     }
+    await fetchCustomers();
   },
 
   fetchDiagnoses: async () => {
-    const { setIsLoading, setError, setDiagnosis } = get();
+    const { setError, setDiagnosis, isLoadingDiagnoses } = get();
+    if (isLoadingDiagnoses) return;
+    set({ isLoadingDiagnoses: true });
     try {
-      setIsLoading(true);
       const response = await CustomerService.getCustomerDiagnostics();
       setDiagnosis(response.data || []);
     } catch (error: any) {
       const message = error.message || "Failed to fetch diagnoses";
       setError(message);
       toast.error(message);
-    }
-    finally {
-      setIsLoading(false);
+    } finally {
+      set({ isLoadingDiagnoses: false });
     }
   }
 })

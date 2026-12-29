@@ -65,7 +65,7 @@ export const ServiceDetails = () => {
         </address>
 
         <div className="flex justify-end items-end py-4 gap-2">
-          <Button onClick={() => setIsOpenManagement()} className="rounded-full" variant="outline" size="icon">
+          <Button onClick={() => setIsOpenManagement()} className="rounded-full" variant="outline" size="icon" aria-label="Gestionar seguimiento">
             <MessageCircle />
           </Button>
           <Button 

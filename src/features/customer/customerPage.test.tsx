@@ -3,10 +3,13 @@ import type { UserEvent } from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { expect, onTestFinished, test, vi } from "vitest";
+import { useAuthStore } from "@/app/stores/authStore";
 import { useCustomerStore } from "@/app/stores/customers/customerStore";
+import { usePurchaseStore } from "@/app/stores/purchaseStore";
 import { CustomerService } from "@/features/customer/services/customerService";
 import { formaterDate } from "@/lib/utils";
-import { db, IDS } from "@/test/db";
+import { CREDENTIALS, db, IDS } from "@/test/db";
+import { expectToasts } from "@/test/expectToasts";
 import { renderApp } from "@/test/renderApp";
 import { server } from "@/test/server";
 
@@ -15,19 +18,21 @@ const pick = async (user: UserEvent, label: string, option: string) => {
   await user.click(await screen.findByRole("option", { name: option }));
 };
 
-// Clientes y diagnósticos comparten isLoading: la tabla se vuelve a dibujar hasta que
-// terminan las dos cargas, y una fila obtenida antes deja de existir
-const waitForCustomers = () =>
-  waitFor(() => {
-    expect(useCustomerStore.getState().isLoading).toBe(false);
-    expect(useCustomerStore.getState().allDiagnoses).not.toHaveLength(0);
-    expect(screen.getByText("900000001")).toBeInTheDocument();
-  });
+const waitForCustomers = () => screen.findByText("900000001");
 
 test("lista los clientes", async () => {
   renderApp("/clientes");
   await waitForCustomers();
   expect(screen.getByText("900000002")).toBeInTheDocument();
+});
+
+test("la carga de diagnósticos no da por terminada la de clientes", async () => {
+  server.use(http.get("*/v1/customer/customers", () => new Promise<Response>(() => {})));
+  renderApp("/clientes");
+
+  await waitFor(() => expect(useCustomerStore.getState().allDiagnoses).not.toHaveLength(0));
+
+  expect(screen.getByRole("button", { name: "Nuevo cliente" })).toBeDisabled();
 });
 
 // La tabla se vacía mientras carga: hay que comprobar ambas filas en el mismo momento
@@ -63,12 +68,7 @@ test("muestra el historial de compras", async () => {
   expect(await within(sheet).findByText("Crema Demo")).toBeInTheDocument();
 });
 
-test("crea un cliente", async () => {
-  const { user } = renderApp("/clientes");
-  await waitForCustomers();
-  await user.click(screen.getByRole("button", { name: "Nuevo cliente" }));
-  await screen.findByRole("dialog");
-
+const fillNewCustomer = async (user: UserEvent) => {
   await pick(user, "Tipo de documento", "Cédula de Ciudadanía");
   await user.type(screen.getByLabelText("Documento"), "900000009");
   await user.type(screen.getByLabelText("Nombre"), "Nora");
@@ -79,6 +79,15 @@ test("crea un cliente", async () => {
   await user.type(screen.getByLabelText("Correo electrónico"), "nora@demo.com");
   await user.type(screen.getByLabelText("Dirección"), "Calle Falsa 123");
   await pick(user, "Sucursal", "Sede Bogota");
+};
+
+test("crea un cliente", async () => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await user.click(screen.getByRole("button", { name: "Nuevo cliente" }));
+  await screen.findByRole("dialog");
+
+  await fillNewCustomer(user);
   await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -343,13 +352,122 @@ test("no deja cambiar de página mientras carga", async () => {
   expect(nextButton()).toBeDisabled();
 });
 
+const reject = () => HttpResponse.json({ detail: "400: Otro motivo" }, { status: 400 });
+const REJECTED = "El servidor rechazó la operación: Otro motivo";
+
 const rowOf = (document: string) => within(screen.getByText(document).closest("tr")!);
+
 const chooseAction = async (user: UserEvent, document: string, action: string) => {
   await user.click(rowOf(document).getByRole("button", { name: "Abrir menú" }));
   await user.click(await screen.findByRole("menuitem", { name: action }));
 };
 
+const spyListRequests = () => {
+  const requests = vi.spyOn(CustomerService, "getCustomers");
+  onTestFinished(() => requests.mockRestore());
+  return requests;
+};
+
+test.each([
+  ["desactivar", "900000001", "Desactivar", "Cliente desactivado correctamente", "Inactivo"],
+  ["activar", "900000003", "Activar", "Cliente activado correctamente", "Activo"],
+])("al %s un cliente hay un solo aviso", async (_, document, action, message, state) => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+
+  await chooseAction(user, document, action);
+
+  await expectToasts(message);
+  await waitFor(() => expect(rowOf(document).getByText(state)).toBeInTheDocument());
+});
+
+test("si falla desactivar un cliente, solo se avisa el error y no se vuelve a consultar", async () => {
+  server.use(http.patch("*/v1/customer/toggle-customer/:document", reject));
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  const requests = spyListRequests();
+
+  await chooseAction(user, "900000001", "Desactivar");
+
+  await expectToasts(REJECTED);
+  expect(rowOf("900000001").getByText("Activo")).toBeInTheDocument();
+  expect(requests).not.toHaveBeenCalled();
+});
+
+const openNewCustomer = async (user: UserEvent) => {
+  await user.click(screen.getByRole("button", { name: "Nuevo cliente" }));
+  await screen.findByRole("dialog");
+  await fillNewCustomer(user);
+};
+
+const openEditAna = async (user: UserEvent) => {
+  await chooseAction(user, "900000001", "Editar");
+  await screen.findByRole("dialog");
+  await user.clear(screen.getByLabelText("Nombre"));
+  await user.type(screen.getByLabelText("Nombre"), "Anita");
+};
+
 const save = (user: UserEvent) => user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+test.each([
+  ["crear", openNewCustomer, "Cliente creado correctamente"],
+  ["editar", openEditAna, "Cliente actualizado correctamente"],
+])("al %s un cliente hay un solo aviso y se cierra el diálogo", async (_, open, message) => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await open(user);
+
+  await save(user);
+
+  await expectToasts(message);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+test.each([
+  ["crear", openNewCustomer, http.post("*/v1/customer/create-customer", reject), "Nora"],
+  ["editar", openEditAna, http.patch("*/v1/customer/update-customer/:document", reject), "Anita"],
+])("si falla %s un cliente, el diálogo conserva los datos y no se vuelve a consultar", async (_, open, failure, name) => {
+  server.use(failure);
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await open(user);
+  const requests = spyListRequests();
+
+  await save(user);
+
+  await expectToasts(REJECTED);
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(screen.getByLabelText("Nombre")).toHaveValue(name);
+  expect(requests).not.toHaveBeenCalled();
+});
+
+test("una edición que termina tarde no toca la venta en curso", async () => {
+  let respond = () => {};
+  const held = new Promise<void>((resolve) => (respond = resolve));
+  // Sin respuesta propia: al soltarla contesta la API simulada
+  server.use(
+    http.patch("*/v1/customer/update-customer/:document", async () => {
+      await held;
+    }),
+  );
+  const { user, router } = renderApp("/clientes");
+  await waitForCustomers();
+  await openEditAna(user);
+  await save(user);
+  await user.keyboard("{Escape}");
+  await act(() => router.navigate("/nueva-compra/900000001"));
+  expect(await screen.findByText("Nueva Venta Ana Prueba")).toBeInTheDocument();
+  await user.click(screen.getByRole("tab", { name: "Productos" }));
+  const product = (await screen.findByRole("heading", { name: "Crema Demo" })).closest("tr")!;
+  await user.click(within(product).getByRole("button", { name: "Aumentar" }));
+  const sale = useCustomerStore.getState().selectedCustomer;
+
+  respond();
+  await expectToasts("Cliente actualizado correctamente");
+
+  expect(useCustomerStore.getState().selectedCustomer).toBe(sale);
+  expect(usePurchaseStore.getState().selectedProducts).toHaveLength(1);
+});
 
 test.each([
   ["Escape", (user: UserEvent) => user.keyboard("{Escape}")],
@@ -383,4 +501,72 @@ test("con teclado, la edición recibe el foco y la página sigue activa al cerra
 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(document.body.style.pointerEvents).not.toBe("none");
+});
+
+test("quitar un diagnóstico no guarda el cliente", async () => {
+  const second = { ...db.diagnoses[0], id_diagnosis: "segundo", diagnosis_name: "Segundo Demo" };
+  db.diagnoses.push(second);
+  db.customers[0].customer_diagnosis!.push(second);
+  const requests = vi.spyOn(CustomerService, "updateCustomer");
+  onTestFinished(() => requests.mockRestore());
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await chooseAction(user, "900000001", "Editar");
+  await screen.findByRole("dialog");
+
+  await user.click(screen.getAllByRole("button", { name: "Quitar diagnóstico" })[0]);
+  await user.clear(screen.getByLabelText("Nombre"));
+  await user.type(screen.getByLabelText("Nombre"), "Anita");
+
+  expect(requests).not.toHaveBeenCalled();
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(screen.getByLabelText("Diagnostico 1")).toHaveTextContent("Segundo Demo");
+  expect(screen.queryByLabelText("Diagnostico 2")).not.toBeInTheDocument();
+
+  await save(user);
+  await expectToasts("Cliente actualizado correctamente");
+  expect(requests).toHaveBeenCalledTimes(1);
+  expect(db.customers[0].customer_diagnosis?.map((d) => d.id_diagnosis)).toEqual(["segundo"]);
+});
+
+test.each([
+  ["nuevo", (user: UserEvent) => user.click(screen.getByRole("button", { name: "Nuevo cliente" }))],
+  ["en edición", (user: UserEvent) => chooseAction(user, "900000001", "Editar")],
+])("si la sesión termina con un cliente %s, el diálogo no reaparece al volver a entrar", async (_, open) => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await open(user);
+  await screen.findByRole("dialog");
+
+  await act(async () => useAuthStore.getState().logout());
+  await user.type(await screen.findByPlaceholderText("Correo"), CREDENTIALS.email);
+  await user.type(screen.getByPlaceholderText("Contraseña"), CREDENTIALS.password);
+  await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
+
+  expect(await screen.findByText("Aquí puedes gestionar tus ventas y clientes.")).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("volver a la venta con una edición abierta la cierra y carga el cliente de la venta", async () => {
+  const { user, router } = renderApp("/clientes", { history: ["/dashboard", "/nueva-compra/900000002"] });
+  await waitForCustomers();
+  await chooseAction(user, "900000001", "Editar");
+  await screen.findByRole("dialog", { name: "Editar Cliente" });
+
+  await act(() => router.navigate(-1));
+
+  expect(await screen.findByText("Nueva Venta Luis Ejemplo")).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(useCustomerStore.getState().selectedCustomer?.customer_document).toBe("900000002");
+});
+
+test("agregar venta desde la fila llega a la venta de ese cliente sin diálogos", async () => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+
+  await chooseAction(user, "900000001", "Agregar venta");
+
+  expect(await screen.findByText("Nueva Venta Ana Prueba")).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(useCustomerStore.getState().selectedCustomer?.customer_document).toBe("900000001");
 });

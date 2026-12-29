@@ -9,11 +9,7 @@ export const registerSchema = z.object({
       .email({ message: 'El correo debe tener un formato válido' })
       .refine((email => email.includes('@')), {
         message: 'El correo debe incluir un @',
-      })
-      .refine((email) => email.endsWith('.com'), {
-        message: 'El correo debe terminar con .com',
-      }
-      ),
+      }),
   password: z
     .string()
     .min(1, 'La contraseña es requerida')

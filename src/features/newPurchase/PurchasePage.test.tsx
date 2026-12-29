@@ -6,6 +6,7 @@ import { useCustomerStore } from "@/app/stores/customers/customerStore";
 import { usePurchaseStore } from "@/app/stores/purchaseStore";
 import { CustomerService } from "@/features/customer/services/customerService";
 import { db, IDS } from "@/test/db";
+import { expectToasts } from "@/test/expectToasts";
 import { renderApp } from "@/test/renderApp";
 import { server } from "@/test/server";
 
@@ -41,12 +42,6 @@ const fillSale = async (user: UserEvent): Promise<void> => {
   await user.click(crema.getByRole("button", { name: "Aumentar" }));
   await user.click(crema.getByRole("button", { name: "Aumentar" }));
   await goNext(user);
-};
-
-/** El texto está visible y es el único aviso. */
-const expectToasts = async (text: string) => {
-  expect(await screen.findByText(text)).toBeInTheDocument();
-  expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(1);
 };
 
 const emptySale = { selectedProducts: [], activeTab: "details" };
@@ -678,4 +673,16 @@ test("Clientes abre la venta aunque el documento tenga caracteres especiales", a
   await user.click(await screen.findByRole("menuitem", { name: "Agregar venta" }));
   expect(await screen.findByText(/Nueva Venta Ana Prueba/)).toBeInTheDocument();
   expect(router.state.location.pathname).toBe("/nueva-compra/AB%2F12");
+});
+
+test("un cliente nuevo abierto durante una venta empieza vacío", async () => {
+  renderApp("/nueva-compra/900000001");
+  expect(await screen.findByText("Nueva Venta Ana Prueba")).toBeInTheDocument();
+
+  act(() => useCustomerStore.getState().openNewDialog());
+
+  const dialog = await screen.findByRole("dialog", { name: "Crear Cliente" });
+  expect(within(dialog).getByLabelText("Documento")).toHaveValue("");
+  expect(within(dialog).getByLabelText("Nombre")).toHaveValue("");
+  expect(useCustomerStore.getState().selectedCustomer?.customer_document).toBe("900000001");
 });
