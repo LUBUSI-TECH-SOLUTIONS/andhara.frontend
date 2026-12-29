@@ -1,5 +1,3 @@
-import { useProductStore } from "@/app/stores/productStore"
-import type { Row } from "@tanstack/react-table"
 import type { Product } from "@/features/products/types/productTypes"
 
 import { Button } from "@/components/ui/button"
@@ -7,15 +5,15 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Edit, MoreHorizontal, Power} from "lucide-react"
 
 interface ProductActionsProps {
-  row: Row<Product>
+  product: Product
+  onEdit: (product: Product) => void
+  onToggle: (product: Product) => void
 }
 
-export const ProductActions = ({ row }: ProductActionsProps) => {
-  const product = row.original
-  const { openEditDialog, toggleProduct } = useProductStore()
-
+export const ProductActions = ({ product, onEdit, onToggle }: ProductActionsProps) => {
   return (
-    <DropdownMenu>
+    // Sin modal={false}, la página queda sin responder al cerrar el diálogo que abre el menú
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="h-8 w-8 p-0">
           <span className="sr-only">Abrir menú</span>
@@ -23,12 +21,11 @@ export const ProductActions = ({ row }: ProductActionsProps) => {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={() => openEditDialog(product)}>
+        <DropdownMenuItem onClick={() => onEdit(product)}>
           <Edit className="mr-2 h-4 w-4" />
           Editar
         </DropdownMenuItem>
-        <DropdownMenuItem 
-          onClick={() => toggleProduct(product)}>
+        <DropdownMenuItem onClick={() => onToggle(product)}>
           <Power className="mr-2 h-4 w-4" />
           {product.product_state ? "Desactivar" : "Activar"}
         </DropdownMenuItem>

@@ -3,7 +3,10 @@ import { z } from "zod"
 // El vacío se revisa antes de convertir: Number("") es 0.
 // El tipo de entrada se declara como número, que es el que usa el formulario
 const quantitySchema = z.preprocess(
-  (value) => (value === "" ? undefined : typeof value === "string" ? Number(value) : value),
+  (value) => {
+    if (typeof value !== "string") return value
+    return value.trim() === "" ? undefined : Number(value)
+  },
   z
     .number({
       required_error: "La cantidad es requerida",
@@ -12,6 +15,12 @@ const quantitySchema = z.preprocess(
     .int("La cantidad debe ser un número entero")
     .min(0, "La cantidad no puede ser negativa"),
 ) as z.ZodType<number, z.ZodTypeDef, number>
+
+const percentSchema = (requiredMessage: string, rangeMessage: string) =>
+  z
+    .string()
+    .refine((val) => val.trim() !== "", { message: requiredMessage })
+    .refine((val) => !isNaN(Number(val)) && Number(val) >= 0 && Number(val) <= 100, { message: rangeMessage })
 
 const stockInfoSchema = z.object({
   id_product: z.string().optional(),
@@ -42,17 +51,13 @@ export const productsSchema = z.object({
     message: "El precio de compra debe ser un número válido entre 1 y 1000000",
   }),
 
-  product_discount: z.string().refine((val) => !isNaN(Number(val)) && Number(val) >= 0 && Number(val) <= 100, {
-    message: "El descuento debe estar entre 0 y 100",
-  }),
+  product_discount: percentSchema("El descuento es requerido", "El descuento debe estar entre 0 y 100"),
 
   sale_price: z.string().refine((val) => !isNaN(Number(val)) && Number(val) >= 1 && Number(val) <= 1000000, {
     message: "El precio de venta debe ser un número válido entre 1 y 1000000",
   }),
   profit_margin: z.number().optional(),
-  vat: z.string().refine((val) => !isNaN(Number(val)) && Number(val) >= 0 && Number(val) <= 100, {
-    message: "El IVA debe estar entre 0 y 100",
-  }),
+  vat: percentSchema("El IVA es requerido", "El IVA debe estar entre 0 y 100"),
 
   product_state: z.boolean().default(true).optional(),
 

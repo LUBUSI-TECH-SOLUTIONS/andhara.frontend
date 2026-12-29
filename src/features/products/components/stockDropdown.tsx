@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { type Product } from "@/features/products/types/productTypes"
+import type { Product } from "@/features/products/types/productTypes"
+import { getTotalStock } from "@/features/products/utils/productList"
 import { BRANCHES } from "@/shared/static"
 
 import { Button } from "@/components/ui/button"
@@ -19,7 +20,7 @@ interface StockDropdownProps {
 
 export function StockDropdown({ product }: StockDropdownProps) {
   const [open, setOpen] = useState(false)
-  const totalStock = product.stock.reduce((sum, item) => sum + item.quantity, 0)
+  const totalStock = getTotalStock(product)
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>

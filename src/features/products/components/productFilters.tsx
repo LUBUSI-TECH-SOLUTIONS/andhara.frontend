@@ -1,7 +1,5 @@
-import type React from "react"
-import { useProductStore } from "@/app/stores/productStore"
-import { useState, useEffect, useMemo, useRef } from "react"
-import { ProductService } from "@/features/products/services/productService"
+import type { ProductTableFilters } from "@/features/products/types/productTypes"
+import { getSupplierName, supplierOptions } from "@/features/products/utils/suppliers"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -9,42 +7,23 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Search } from "lucide-react"
 
-export const ProductFilters = () => {
-  const { filters, search, setFilters, clearFilters, setSearch, isLoading, getSupplierName } = useProductStore()
-  const [localSearch, setLocalSearch] = useState(search)
+interface ProductFiltersProps {
+  filters: ProductTableFilters
+  search: string
+  onFiltersChange: (change: Partial<ProductTableFilters>) => void
+  onSearchChange: (search: string) => void
+  onClear: () => void
+  isLoading: boolean
+}
 
-  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null)
-
-  const supplierOptions = useMemo(() => ProductService.getSupplierFilterOptions(), [])
-
-  useEffect(() => {
-    if (search !== localSearch) {
-      setLocalSearch(search)
-    }
-  }, [search])
-
-  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value
-
-    setLocalSearch(value)
-
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current)
-    }
-
-    debounceTimerRef.current = setTimeout(() => {
-      setSearch(value)
-    }, 300)
-  }
-
-  useEffect(() => {
-    return () => {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current)
-      }
-    }
-  }, [])
-
+export const ProductFilters = ({
+  filters,
+  search,
+  onFiltersChange,
+  onSearchChange,
+  onClear,
+  isLoading,
+}: ProductFiltersProps) => {
   return (
     <div className="space-y-4">
       <div className="flex flex-col md:flex-row items-start md:items-center gap-4 py-4">
@@ -52,8 +31,8 @@ export const ProductFilters = () => {
           <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Buscar productos..."
-            value={localSearch}
-            onChange={handleSearchChange}
+            value={search}
+            onChange={(e) => onSearchChange(e.target.value)}
             className="pl-8"
             disabled={isLoading}
           />
@@ -62,7 +41,7 @@ export const ProductFilters = () => {
         <div className="flex flex-wrap gap-2">
           <Select
             value={filters.id_supplier?.toString() || ""}
-            onValueChange={(value) => setFilters({ id_supplier: value === "all" ? null : value })}
+            onValueChange={(value) => onFiltersChange({ id_supplier: value === "all" ? null : value })}
             disabled={isLoading}
           >
             <SelectTrigger className="w-[180px]">
@@ -81,9 +60,9 @@ export const ProductFilters = () => {
             value={filters.product_state === null ? "all" : filters.product_state ? "active" : "inactive"}
             onValueChange={(value) => {
               if (value === "all") {
-                setFilters({ product_state: null })
+                onFiltersChange({ product_state: null })
               } else {
-                setFilters({ product_state: value === "active" })
+                onFiltersChange({ product_state: value === "active" })
               }
             }}
             disabled={isLoading}
@@ -103,7 +82,7 @@ export const ProductFilters = () => {
               placeholder="Stock mínimo"
               className="w-32"
               value={filters.minStock || ""}
-              onChange={(e) => setFilters({ minStock: e.target.value ? Number(e.target.value) : null })}
+              onChange={(e) => onFiltersChange({ minStock: e.target.value ? Number(e.target.value) : null })}
               disabled={isLoading}
             />
           </div>
@@ -126,7 +105,7 @@ export const ProductFilters = () => {
                 variant="ghost"
                 size="sm"
                 className="h-4 w-4 p-0 ml-1"
-                onClick={() => setFilters({ [key]: null })}
+                onClick={() => onFiltersChange({ [key]: null })}
                 disabled={isLoading}
               >
                 ×
@@ -135,7 +114,7 @@ export const ProductFilters = () => {
           )
         })}
         {(Object.values(filters).some((v) => v !== null) || search) && (
-          <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={clearFilters} disabled={isLoading}>
+          <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={onClear} disabled={isLoading}>
             Limpiar filtros
           </Button>
         )}

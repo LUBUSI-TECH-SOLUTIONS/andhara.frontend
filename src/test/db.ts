@@ -1,7 +1,7 @@
 import type { Customer, DiagnosisTypes } from "@/features/customer/types/customerTypes";
 import type { CustomerService, PurchaseRequest } from "@/features/dashboard/types/purchaseTypes";
 import type { SalesReport } from "@/features/dashboardDetail/types/incomesTypes";
-import type { Product } from "@/features/products/types/productTypes";
+import type { Product } from "@/features/products";
 import { branchesStatic, supplierStatic } from "@/shared/static";
 
 // Datos FICTICIOS. Nunca copies aquí datos reales de clientes.

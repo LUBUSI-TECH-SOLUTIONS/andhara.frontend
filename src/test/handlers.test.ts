@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { PurchaseRequest } from "@/features/dashboard/types/purchaseTypes";
-import type { Product } from "@/features/products/types/productTypes";
+import type { Product } from "@/features/products";
 import { db, IDS } from "./db";
 
 test.each(["/v1/ruta-nueva", "/v2/ruta-nueva"])("bloquea %s en cualquier servidor", async (path) => {

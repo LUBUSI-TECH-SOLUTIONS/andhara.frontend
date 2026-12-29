@@ -132,6 +132,7 @@ Se corrigen sobre el código actual, sin cambiar todavía la arquitectura. Si ap
 | 25 | Desactivar el último producto de la última página con el filtro "Activos" deja una página vacía | Se muestra la última página con datos |
 | 26 | La opción "IVA" del selector de columnas no hace nada | Muestra la columna IVA, oculta por defecto |
 | 27 | Si falla la carga de productos, Nueva venta dice "No hay productos disponibles" | Muestra el motivo y un botón "Reintentar" |
+| 28 | Vaciar el IVA o el descuento guarda 0 | Se rechaza con un mensaje |
 
 ### Etapa 3. Migración
 Un módulo por PR, en este orden:
