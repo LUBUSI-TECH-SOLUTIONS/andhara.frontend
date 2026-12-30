@@ -1,54 +1,45 @@
-import { Row } from "@tanstack/react-table";
-import { formaterDate } from "@/lib/utils";
-import { Customer } from "@/features/customer/types/customerTypes";
-import { useCustomerStore } from "@/app/stores/customers/customerStore";
+import { formaterDate } from "@/lib/utils"
+import { useIsSavingCustomers } from "@/features/customer/api/queries"
+import type { Customer } from "@/features/customer/types/customerTypes"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Edit, ExternalLink, MoreHorizontal, Power, ShoppingCart } from "lucide-react"
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom"
 
 interface CustomerActionsProps {
-  row: Row<Customer>
+  customer: Customer
+  onEdit: (customer: Customer) => void
+  onToggle: (customer: Customer) => void
 }
 
-export const CustomerActions = ({row}: CustomerActionsProps) => {
-  const customer = row.original
-  const {
-    openEditDialog, 
-    toggleCustomerStatus
-  } = useCustomerStore()
+export const CustomerActions = ({ customer, onEdit, onToggle }: CustomerActionsProps) => {
+  // Se lee aquí y no en las columnas: recrearlas cerraría los menús abiertos
+  const isSaving = useIsSavingCustomers()
   const navigate = useNavigate()
-  const newStatus = !customer.customer_state;
-  const handleToggleCustomerState = async (document: string) => {
-    try {
-      await toggleCustomerStatus(document, newStatus)
-    } catch {
-      // El aviso ya lo muestra el store
-    }
-  }
 
   return (
+    // Sin modal={false}, la página queda sin responder al cerrar el diálogo que abre el menú
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="h-8 w-8 p-0">
           <span className="sr-only">Abrir menú</span>
-          <MoreHorizontal className="h-4 w-4"/>
+          <MoreHorizontal className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem 
-        onClick={() => openEditDialog(customer)}>
+        <DropdownMenuItem disabled={isSaving} onSelect={() => onEdit(customer)}>
           <Edit className="mr-2 h-4 w-4" />
           Editar
         </DropdownMenuItem>
+        {/* Vender no parte de esta fila: la venta consulta al cliente de nuevo */}
         <DropdownMenuItem
           disabled={!customer.customer_state}
-          onClick={() => navigate(`/nueva-compra/${encodeURIComponent(customer.customer_document)}`)}>
+          onSelect={() => navigate(`/nueva-compra/${encodeURIComponent(customer.customer_document)}`)}
+        >
           <ShoppingCart className="mr-2 h-4 w-4" />
           Agregar venta
         </DropdownMenuItem>
-        <DropdownMenuItem 
-          onClick={() => handleToggleCustomerState(customer.customer_document!)}>
+        <DropdownMenuItem disabled={isSaving} onSelect={() => onToggle(customer)}>
           <Power className="mr-2 h-4 w-4" />
           {customer.customer_state ? "Desactivar" : "Activar"}
         </DropdownMenuItem>
@@ -57,21 +48,18 @@ export const CustomerActions = ({row}: CustomerActionsProps) => {
   )
 }
 
-export const CustomerDataAction = ({row}: CustomerActionsProps) => {
-  const customer = row.original
-  const { openPurchaseSheet } = useCustomerStore()
+interface CustomerDataActionProps {
+  customer: Customer
+  onHistory: (customer: Customer) => void
+}
 
-
+export const CustomerDataAction = ({ customer, onHistory }: CustomerDataActionProps) => {
   return (
-    <Button
-    variant="link"
-    className="cursor-pointer"
-    onClick={() => openPurchaseSheet(customer)}
-  >
-    {customer.last_purchase?.purchase_date
-      ? formaterDate(customer.last_purchase?.purchase_date)
-      : "No registrado"}
-    <ExternalLink className="h-4 w-4 ml-1" />
-  </Button>
+    <Button variant="link" className="cursor-pointer" onClick={() => onHistory(customer)}>
+      {customer.last_purchase?.purchase_date
+        ? formaterDate(customer.last_purchase.purchase_date)
+        : "No registrado"}
+      <ExternalLink className="h-4 w-4 ml-1" />
+    </Button>
   )
 }

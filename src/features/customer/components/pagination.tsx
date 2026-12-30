@@ -1,10 +1,23 @@
-import { useCustomerStore } from "@/app/stores/customers/customerStore"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
-export const Pagination = () => {
-  const { pageIndex, pageSize, hasNextPage, goToPage, setPageSize, isLoading } = useCustomerStore()
+interface PaginationProps {
+  pageIndex: number
+  pageSize: number
+  hasNextPage: boolean
+  onPageChange: (pageIndex: number) => void
+  onPageSizeChange: (pageSize: number) => void
+  isLoading: boolean
+}
 
+export const Pagination = ({
+  pageIndex,
+  pageSize,
+  hasNextPage,
+  onPageChange,
+  onPageSizeChange,
+  isLoading,
+}: PaginationProps) => {
   return (
     <section className="flex flex-col sm:flex-row items-center justify-end space-y-2 sm:space-y-0 py-4">
       <div className="flex items-center space-x-2">
@@ -12,7 +25,7 @@ export const Pagination = () => {
           <p className="text-sm font-medium">Filas por página</p>
           <Select
             value={pageSize.toString()}
-            onValueChange={(value) => setPageSize(Number(value))}
+            onValueChange={(value) => onPageSizeChange(Number(value))}
             disabled={isLoading}
           >
             <SelectTrigger className="h-8 w-[70px]">
@@ -31,7 +44,7 @@ export const Pagination = () => {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => goToPage(pageIndex - 1)}
+            onClick={() => onPageChange(pageIndex - 1)}
             disabled={pageIndex === 0 || isLoading}
           >
             Anterior
@@ -40,7 +53,7 @@ export const Pagination = () => {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => goToPage(pageIndex + 1)}
+            onClick={() => onPageChange(pageIndex + 1)}
             disabled={!hasNextPage || isLoading}
           >
             Siguiente

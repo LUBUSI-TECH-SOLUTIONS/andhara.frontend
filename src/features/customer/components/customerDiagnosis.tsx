@@ -13,7 +13,7 @@ export const CustomerDiagnosis = ({
   row,
   triggerText = "Diagnósticos"
 }: CustomerDiagnosisProps) => {
-  const diagnoses = row.original.customer_diagnosis;
+  const diagnoses = row.original.customer_diagnosis ?? [];
   
   return (
       <Popover>
@@ -21,7 +21,7 @@ export const CustomerDiagnosis = ({
         <Button size={"sm"} variant="ghost" className="gap-2 bg-transparent">
           {triggerText}
           <span className="ml-1 rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">
-            {diagnoses?.length}
+            {diagnoses.length}
           </span>
         </Button>
       </PopoverTrigger>
@@ -32,14 +32,14 @@ export const CustomerDiagnosis = ({
             <h3 className="font-semibold text-foreground">Diagnósticos del Paciente</h3>
           </div>
 
-          {diagnoses?.length === 0 ? (
+          {diagnoses.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-6 text-center">
               <Info className="h-8 w-8 text-muted-foreground mb-2" />
               <p className="text-sm text-muted-foreground">No hay diagnósticos registrados</p>
             </div>
           ) : (
             <div className="space-y-3 max-h-80 overflow-y-auto">
-              {diagnoses?.map((diagnosis, index) => (
+              {diagnoses.map((diagnosis, index) => (
                 <div
                   key={diagnosis.id_customer_diagnosis}
                   className="rounded-lg border border-border bg-card p-3 transition-colors hover:bg-accent"

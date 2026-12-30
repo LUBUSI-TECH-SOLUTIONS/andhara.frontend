@@ -40,6 +40,7 @@ export const toUpdatePayload = (values: CustomerFormValue, original: Customer): 
   if (values.customer_state !== undefined && values.customer_state !== original.customer_state) {
     changes.customer_state = values.customer_state
   }
-  if (values.id_branch !== original.branch.id_branch) changes.id_branch = values.id_branch
+  // Un cliente puede llegar sin sede
+  if (values.id_branch !== original.branch?.id_branch) changes.id_branch = values.id_branch
   return changes
 }

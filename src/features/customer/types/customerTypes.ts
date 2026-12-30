@@ -76,21 +76,6 @@ export interface CustomerPurchase {
   purchases: Purchase[];
 }
 
-
-export interface CustomerTableFilters {
-  customer_document: string | null;
-  customer_name: string | null;
-  customer_email: string | null;
-  customer_phone: string | null;
-  customer_address: string | null;
-  branch: Branch | null;
-  customer_state: boolean | null;
-  minPurchase: number | null;
-  maxPurchase: number | null;
-  minDuration: number | null;
-  maxDuration: number | null;
-}
-
 export interface DiagnosisTypes {
   id_diagnosis: string;
   diagnosis_name: string;

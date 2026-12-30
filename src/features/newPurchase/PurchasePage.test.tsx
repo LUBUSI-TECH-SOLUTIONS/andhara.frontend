@@ -4,9 +4,9 @@ import { http, HttpResponse } from "msw";
 import { expect, onTestFinished, test, vi } from "vitest";
 import apiClient from "@/app/apiClient";
 import { queryClient } from "@/app/queryClient";
-import { useCustomerStore } from "@/app/stores/customers/customerStore";
 import { usePurchaseStore } from "@/app/stores/purchaseStore";
 import { seedCustomer } from "@/features/customer";
+import { formaterDate } from "@/lib/utils";
 import { db, findBranch, IDS } from "@/test/db";
 import { expectToasts } from "@/test/expectToasts";
 import { renderApp } from "@/test/renderApp";
@@ -991,14 +991,27 @@ test("Clientes abre la venta aunque el documento tenga caracteres especiales", a
   expect(router.state.location.pathname).toBe("/nueva-compra/AB%2F12");
 });
 
-test("un cliente nuevo abierto durante una venta empieza vacío", async () => {
-  renderApp("/nueva-compra/900000001");
-  expect(await screen.findByText("Nueva Venta Ana Prueba")).toBeInTheDocument();
+test("al terminar tarde una venta, la lista muestra la compra", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  // Sin respuesta propia: al soltarla la registra la API simulada
+  server.use(
+    http.post("*/v1/purchase/create", async () => {
+      await held;
+    }),
+  );
+  const { user, router } = renderApp("/nueva-compra/900000002");
+  await screen.findByText("Nueva Venta Luis Ejemplo");
+  await fillDetails(user);
+  await addCrema(user);
+  await goNext(user);
+  await user.click(screen.getByRole("button", { name: "Crear Venta" }));
+  await act(() => router.navigate("/clientes"));
+  const luis = await customerRow("900000002");
+  expect(luis.getByRole("button", { name: "No registrado" })).toBeInTheDocument();
 
-  act(() => useCustomerStore.getState().openNewDialog());
+  release();
 
-  const dialog = await screen.findByRole("dialog", { name: "Crear Cliente" });
-  expect(within(dialog).getByLabelText("Documento")).toHaveValue("");
-  expect(within(dialog).getByLabelText("Nombre")).toHaveValue("");
-  expect(screen.getByText("Nueva Venta Ana Prueba")).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: formaterDate(new Date()) })).toBeInTheDocument();
+  expect(luis.queryByRole("button", { name: "No registrado" })).not.toBeInTheDocument();
 });

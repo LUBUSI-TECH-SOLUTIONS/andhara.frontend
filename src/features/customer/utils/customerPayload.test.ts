@@ -15,7 +15,7 @@ const formOf = (customer: Customer): CustomerFormValue => ({
   home_address: customer.home_address ?? "",
   customer_diagnosis: customer.customer_diagnosis?.map((d) => d.id_diagnosis) ?? [],
   customer_state: customer.customer_state,
-  id_branch: customer.branch.id_branch,
+  id_branch: customer.branch?.id_branch ?? "",
 });
 
 const conDiagnosticos = (...ids: string[]): Customer => ({
@@ -52,6 +52,14 @@ describe("toUpdatePayload", () => {
 
     expect(toUpdatePayload({ ...formOf(original), customer_last_name: "Prueba" }, original)).toStrictEqual({});
     expect(toUpdatePayload({ ...formOf(ana()), customer_last_name: "Prueba  " }, ana())).toStrictEqual({});
+  });
+
+  test("a un cliente sin sede se le puede asignar una", () => {
+    const original = { ...ana(), branch: null as unknown as Customer["branch"] };
+
+    expect(toUpdatePayload({ ...formOf(original), id_branch: IDS.bogota }, original)).toStrictEqual({
+      id_branch: IDS.bogota,
+    });
   });
 
   test("un formulario sin estado no reactiva al cliente", () => {

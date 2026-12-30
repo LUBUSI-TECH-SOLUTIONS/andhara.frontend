@@ -4,7 +4,6 @@ import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { useAuthStore } from "@/app/stores/authStore";
-import { useCustomerStore } from "@/app/stores/customers/customerStore";
 import { usePurchaseStore } from "@/app/stores/purchaseStore";
 import { customerApi } from "@/features/customer/api/customerApi";
 import { formaterDate } from "@/lib/utils";
@@ -28,11 +27,14 @@ test("lista los clientes", async () => {
 
 test("la carga de diagnósticos no da por terminada la de clientes", async () => {
   server.use(http.get("*/v1/customer/customers", () => new Promise<Response>(() => {})));
-  renderApp("/clientes");
+  const { user, router } = renderApp("/dashboard");
+  await user.click(await screen.findByRole("button", { name: "Nuevo cliente" }));
+  await user.click(await screen.findByRole("button", { name: "Agregar Diagnóstico" }));
+  await pick(user, "Diagnostico 1", "Diagnóstico Demo");
 
-  await waitFor(() => expect(useCustomerStore.getState().allDiagnoses).not.toHaveLength(0));
+  await act(() => router.navigate("/clientes"));
 
-  expect(screen.getByRole("button", { name: "Nuevo cliente" })).toBeDisabled();
+  expect(await screen.findByRole("button", { name: "Nuevo cliente" })).toBeDisabled();
 });
 
 // La tabla se vacía mientras carga: hay que comprobar ambas filas en el mismo momento
@@ -283,7 +285,7 @@ const spyErrorToast = () => {
 const waitForFailure = (toastError: ReturnType<typeof spyErrorToast>) =>
   waitFor(() => {
     expect(toastError).toHaveBeenCalledTimes(1);
-    expect(useCustomerStore.getState().isLoading).toBe(false);
+    expect(screen.getByRole("button", { name: "Nuevo cliente" })).toBeEnabled();
   });
 
 test("si falla el cambio de página, se conserva la actual y se puede reintentar", async () => {
@@ -323,17 +325,18 @@ test.each([
   expect(nextButton()).toBeDisabled();
 });
 
-test("si falla la recarga de la página, se conservan las filas", async () => {
+test("si falla la recarga de la página, se conservan las filas y se dice el motivo", async () => {
   addCustomers(9);
-  const toastError = spyErrorToast();
   const { user } = renderApp("/clientes");
   await waitForCustomers();
   await goToSecondPage(user, "910000003");
   listFails();
 
-  await act(() => useCustomerStore.getState().fetchCustomers());
-  await waitForFailure(toastError);
+  await chooseAction(user, "910000003", "Desactivar");
 
+  expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo conectar con el servidor");
+  await expectToasts("Cliente desactivado correctamente");
+  expect(rowOf("910000003").getByText("Inactivo")).toBeInTheDocument();
   expect(screen.getByText("Página 2")).toBeInTheDocument();
   expect(screen.getByText("910000003")).toBeInTheDocument();
   expect(nextButton()).toBeEnabled();
@@ -381,7 +384,7 @@ test.each([
   await waitFor(() => expect(rowOf(document).getByText(state)).toBeInTheDocument());
 });
 
-test("si falla desactivar un cliente, solo se avisa el error y no se vuelve a consultar", async () => {
+test("si falla desactivar un cliente, solo se avisa el error y se vuelve a consultar", async () => {
   server.use(http.patch("*/v1/customer/toggle-customer/:document", reject));
   const { user } = renderApp("/clientes");
   await waitForCustomers();
@@ -390,8 +393,9 @@ test("si falla desactivar un cliente, solo se avisa el error y no se vuelve a co
   await chooseAction(user, "900000001", "Desactivar");
 
   await expectToasts(REJECTED);
+  // Sin respuesta no se sabe si quedó guardado
+  await waitFor(() => expect(requests).toHaveBeenCalledTimes(1));
   expect(rowOf("900000001").getByText("Activo")).toBeInTheDocument();
-  expect(requests).not.toHaveBeenCalled();
 });
 
 const openNewCustomer = async (user: UserEvent) => {
@@ -426,7 +430,7 @@ test.each([
 test.each([
   ["crear", openNewCustomer, http.post("*/v1/customer/create-customer", reject), "Nora"],
   ["editar", openEditAna, http.patch("*/v1/customer/update-customer/:document", reject), "Anita"],
-])("si falla %s un cliente, el diálogo conserva los datos y no se vuelve a consultar", async (_, open, failure, name) => {
+])("si falla %s un cliente, el diálogo conserva los datos y se recarga la lista", async (_, open, failure, name) => {
   server.use(failure);
   const { user } = renderApp("/clientes");
   await waitForCustomers();
@@ -436,24 +440,43 @@ test.each([
   await save(user);
 
   await expectToasts(REJECTED);
+  await waitFor(() => expect(requests).toHaveBeenCalledTimes(1));
   expect(screen.getByRole("dialog")).toBeInTheDocument();
   expect(screen.getByLabelText("Nombre")).toHaveValue(name);
-  expect(requests).not.toHaveBeenCalled();
+
+  // Tras un fallo se puede volver a guardar
+  server.resetHandlers();
+  await save(user);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });
 
-test("una edición que termina tarde no toca la venta en curso", async () => {
-  let respond = () => {};
-  const held = new Promise<void>((resolve) => (respond = resolve));
-  // Sin respuesta propia: al soltarla contesta la API simulada
+/** Retiene las peticiones hasta `release`; entonces contesta la API simulada, o `answer` si se indica. */
+const hold = (method: "get" | "post" | "patch", path: string) => {
+  let release: (answer?: Response) => void = () => {};
+  const held = new Promise<Response | undefined>((resolve) => (release = resolve));
+  const requests: Request[] = [];
   server.use(
-    http.patch("*/v1/customer/update-customer/:document", async () => {
-      await held;
+    http[method](path, async ({ request }) => {
+      requests.push(request.clone());
+      return held;
     }),
   );
+  return { release, requests };
+};
+
+const UPDATE = "*/v1/customer/update-customer/:document";
+const dialogClosed = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+/** Guarda a Ana sin que la API conteste y empieza a venderle, con un producto en el carrito. */
+const sellWhileSaving = async (edit: (user: UserEvent) => Promise<void>) => {
+  const patch = hold("patch", UPDATE);
   const { user, router } = renderApp("/clientes");
   await waitForCustomers();
-  await openEditAna(user);
+  await chooseAction(user, "900000001", "Editar");
+  await screen.findByRole("dialog");
+  await edit(user);
   await save(user);
+  await waitFor(() => expect(patch.requests).toHaveLength(1));
   await user.keyboard("{Escape}");
   await act(() => router.navigate("/nueva-compra/900000001"));
   expect(await screen.findByText("Nueva Venta Ana Prueba")).toBeInTheDocument();
@@ -462,13 +485,45 @@ test("una edición que termina tarde no toca la venta en curso", async () => {
   await user.click(within(product).getByRole("button", { name: "Aumentar" }));
   const cart = usePurchaseStore.getState().selectedProducts;
   expect(cart).toHaveLength(1);
+  return { router, cart, release: patch.release };
+};
 
-  respond();
+test("una edición que termina tarde no toca la venta en curso", async () => {
+  const { router, cart, release } = await sellWhileSaving(async (user) => {
+    await user.clear(screen.getByLabelText("Nombre"));
+    await user.type(screen.getByLabelText("Nombre"), "Anita");
+  });
+
+  release();
   await expectToasts("Cliente actualizado correctamente");
 
-  expect(screen.getByText(/Nueva Venta Ana/)).toBeInTheDocument();
+  expect(await screen.findByText("Nueva Venta Anita Prueba")).toBeInTheDocument();
   expect(usePurchaseStore.getState().selectedProducts).toBe(cart);
   expect(router.state.location.pathname).toBe("/nueva-compra/900000001");
+});
+
+test("una edición tardía de la sede vacía el carrito de esa venta y avisa", async () => {
+  const { release } = await sellWhileSaving((user) => pick(user, "Sucursal", "Sede Valledupar"));
+
+  release();
+
+  expect(await screen.findByText("La sede del cliente cambió. Elige de nuevo los productos")).toBeInTheDocument();
+  expect(screen.getByText("Cliente actualizado correctamente")).toBeInTheDocument();
+  expect(usePurchaseStore.getState().selectedProducts).toEqual([]);
+  expect(screen.getByText("Nueva Venta Ana Prueba")).toBeInTheDocument();
+});
+
+test("una edición tardía que desactiva al cliente deshabilita la venta", async () => {
+  const { release } = await sellWhileSaving((user) => user.click(screen.getByRole("switch")));
+
+  release();
+
+  expect(
+    await screen.findByText("El cliente está inactivo y no se le puede registrar una venta"),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Productos" })).toBeDisabled();
+  expect(screen.getByRole("tab", { name: "Resumen" })).toBeDisabled();
+  expect(usePurchaseStore.getState().selectedProducts).toEqual([]);
 });
 
 test.each([
@@ -569,4 +624,292 @@ test("agregar venta desde la fila llega a la venta de ese cliente sin diálogos"
 
   expect(await screen.findByText("Nueva Venta Ana Prueba")).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+const openSheet = async (user: UserEvent, document: string) => {
+  const lastPurchase = db.customers.find((c) => c.customer_document === document)?.last_purchase;
+  const name = lastPurchase ? formaterDate(lastPurchase.purchase_date) : "No registrado";
+  await user.click(rowOf(document).getByRole("button", { name }));
+  return screen.findByRole("dialog", { name: "Compras realizadas" });
+};
+
+test("la hoja se abre al instante y no bloquea la tabla", async () => {
+  addCustomers(9);
+  const history = hold("get", "*/v1/customer/purchases");
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+
+  const sheet = await openSheet(user, "900000001");
+  expect(within(sheet).queryByText(/\$/)).not.toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  await dialogClosed();
+
+  expect(history.requests).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Nuevo cliente" })).toBeEnabled();
+  await goToSecondPage(user, "910000003");
+});
+
+test("si falla el historial, dice el motivo y permite reintentar", async () => {
+  server.use(http.get("*/v1/customer/purchases", () => HttpResponse.error(), { once: true }));
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+
+  const sheet = await openSheet(user, "900000001");
+  expect(await within(sheet).findByRole("alert")).toHaveTextContent("No se pudo conectar con el servidor");
+  expect(within(sheet).queryByText(/\$/)).not.toBeInTheDocument();
+  expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(0);
+
+  await user.click(within(sheet).getByRole("button", { name: "Reintentar" }));
+  expect(await within(sheet).findByText("Crema Demo")).toBeInTheDocument();
+  expect(within(sheet).queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("cada hoja muestra solo las compras de su cliente", async () => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  const ana = await openSheet(user, "900000001");
+  expect(await within(ana).findByText("Crema Demo")).toBeInTheDocument();
+  await user.click(within(ana).getByRole("button", { name: "Cerrar" }));
+  await dialogClosed();
+  const history = hold("get", "*/v1/customer/purchases");
+
+  const luis = await openSheet(user, "900000002");
+  expect(within(luis).queryByText("Crema Demo")).not.toBeInTheDocument();
+  history.release();
+  expect(await within(luis).findByText(/Historial de compras/)).toHaveTextContent(/\$\s?0/);
+});
+
+const expectEmptyDialog = () => {
+  expect(screen.getByRole("dialog", { name: "Crear Cliente" })).toBeInTheDocument();
+  for (const label of ["Documento", "Nombre", "Apellido", "Teléfono", "Correo electrónico", "Dirección"]) {
+    expect(screen.getByLabelText(label)).toHaveValue("");
+  }
+  expect(screen.queryByLabelText("Diagnostico 1")).not.toBeInTheDocument();
+};
+
+test("un cliente nuevo abierto tras cerrar una edición empieza vacío", async () => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await openEditAna(user);
+  await user.keyboard("{Escape}");
+  await dialogClosed();
+
+  await user.click(screen.getByRole("button", { name: "Nuevo cliente" }));
+
+  await screen.findByRole("dialog");
+  expectEmptyDialog();
+});
+
+test("un guardado lento no cierra un diálogo reabierto", async () => {
+  const create = hold("post", "*/v1/customer/create-customer");
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await openNewCustomer(user);
+  await save(user);
+  await waitFor(() => expect(create.requests).toHaveLength(1));
+  await user.keyboard("{Escape}");
+  await dialogClosed();
+  await user.click(screen.getByRole("button", { name: "Nuevo cliente" }));
+  await screen.findByRole("dialog");
+
+  create.release();
+
+  await expectToasts("Cliente creado correctamente");
+  expect(await screen.findByText("900000009")).toBeInTheDocument();
+  expectEmptyDialog();
+});
+
+test("editar de nuevo antes de la recarga parte de lo guardado", async () => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await openEditAna(user);
+  hold("get", "*/v1/customer/customers");
+  await save(user);
+  await dialogClosed();
+
+  await chooseAction(user, "900000001", "Editar");
+
+  await screen.findByRole("dialog");
+  expect(screen.getByLabelText("Nombre")).toHaveValue("Anita");
+});
+
+test("mientras se guarda, las acciones de fila están deshabilitadas", async () => {
+  const patch = hold("patch", "*/v1/customer/toggle-customer/:document");
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await chooseAction(user, "900000001", "Desactivar");
+  await waitFor(() => expect(patch.requests).toHaveLength(1));
+
+  await user.click(rowOf("900000002").getByRole("button", { name: "Abrir menú" }));
+  for (const name of ["Editar", "Desactivar"]) {
+    expect(await screen.findByRole("menuitem", { name })).toHaveAttribute("aria-disabled", "true");
+  }
+
+  // El mismo menú se habilita al terminar
+  patch.release();
+  await waitFor(() =>
+    expect(screen.getByRole("menuitem", { name: "Editar" })).not.toHaveAttribute("aria-disabled"),
+  );
+});
+
+test("si la recarga mueve las filas, el menú abierto sigue siendo del mismo cliente", async () => {
+  const patch = hold("patch", "*/v1/customer/toggle-customer/:document");
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await chooseAction(user, "900000003", "Activar");
+  await waitFor(() => expect(patch.requests).toHaveLength(1));
+  await user.click(rowOf("900000002").getByRole("button", { name: "Abrir menú" }));
+  db.customers.unshift({ ...db.customers[0], customer_document: "910000001" });
+
+  patch.release();
+  await screen.findByText("910000001");
+  await user.click(screen.getByRole("menuitem", { name: "Editar" }));
+
+  await screen.findByRole("dialog");
+  expect(screen.getByLabelText("Documento")).toHaveValue("900000002");
+});
+
+test("un doble clic guarda una sola vez", async () => {
+  const requests = vi.spyOn(customerApi, "create");
+  onTestFinished(() => requests.mockRestore());
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await openNewCustomer(user);
+  const button = screen.getByRole("button", { name: "Guardar cambios" });
+
+  // Los dos antes de que el botón se deshabilite
+  act(() => {
+    button.click();
+    button.click();
+  });
+
+  await dialogClosed();
+  await expectToasts("Cliente creado correctamente");
+  expect(requests).toHaveBeenCalledTimes(1);
+});
+
+test("editar envía solo lo que cambió", async () => {
+  const patch = hold("patch", UPDATE);
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await openEditAna(user);
+  await save(user);
+  await waitFor(() => expect(patch.requests).toHaveLength(1));
+
+  expect(await patch.requests[0].json()).toEqual({ customer_first_name: "Anita" });
+});
+
+test("sin cambios, guardar cierra sin llamar a la API", async () => {
+  const requests = vi.spyOn(customerApi, "update");
+  onTestFinished(() => requests.mockRestore());
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await chooseAction(user, "900000001", "Editar");
+  await screen.findByRole("dialog");
+
+  await save(user);
+
+  await dialogClosed();
+  expect(requests).not.toHaveBeenCalled();
+  expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(0);
+});
+
+test("abre un cliente con datos pendientes", async () => {
+  Object.assign(db.customers[0], {
+    phone_number: null,
+    email: null,
+    home_address: null,
+    customer_diagnosis: null,
+  });
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  expect(rowOf("900000001").getByRole("button", { name: "Diagnósticos 0" })).toBeInTheDocument();
+
+  await chooseAction(user, "900000001", "Editar");
+
+  await screen.findByRole("dialog", { name: "Editar Cliente" });
+  expect(screen.getByLabelText("Nombre")).toHaveValue("Ana");
+  for (const label of ["Teléfono", "Correo electrónico", "Dirección"]) {
+    expect(screen.getByLabelText(label)).toHaveValue("");
+  }
+  expect(screen.queryByLabelText("Diagnostico 1")).not.toBeInTheDocument();
+});
+
+test("ofrece el diagnóstico del cliente aunque no esté en la lista", async () => {
+  const own = { ...db.diagnoses[0], id_diagnosis: "retirado", diagnosis_name: "Retirado Demo" };
+  db.customers[0].customer_diagnosis = [own, { ...db.diagnoses[0] }];
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await chooseAction(user, "900000001", "Editar");
+  await screen.findByRole("dialog");
+
+  expect(screen.getByLabelText("Diagnostico 1")).toHaveTextContent("Retirado Demo");
+  expect(await screen.findByLabelText("Diagnostico 2")).toHaveTextContent("Diagnóstico Demo");
+  await user.click(screen.getByLabelText("Diagnostico 1"));
+  const options = await screen.findAllByRole("option");
+  expect(options.map((option) => option.textContent)).toEqual(["Diagnóstico Demo", "Retirado Demo"]);
+  await user.click(options[1]);
+  expect(screen.getByLabelText("Diagnostico 1")).toHaveTextContent("Retirado Demo");
+});
+
+test("quitar un diagnóstico sin elegir permite guardar", async () => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await openEditAna(user);
+  await user.click(screen.getByRole("button", { name: "Agregar Diagnóstico" }));
+  const button = screen.getByRole("button", { name: "Guardar cambios" });
+  await waitFor(() => expect(button).toBeDisabled());
+
+  await user.click(screen.getAllByRole("button", { name: "Quitar diagnóstico" })[1]);
+
+  await waitFor(() => expect(button).toBeEnabled());
+});
+
+test("al volver a Clientes conserva búsqueda, sede y página; al cerrar sesión se borran", async () => {
+  addCustomers(9);
+  const { user, router } = renderApp("/clientes");
+  await waitForCustomers();
+  await search(user, "Luis");
+  await waitForOnlyLuis();
+  await chooseBranch(user, "Sede Valledupar");
+  await screen.findByText("900000002");
+  await goToSecondPage(user, "910000005");
+
+  await act(() => router.navigate("/dashboard"));
+  expect(await screen.findByText("Aquí puedes gestionar tus ventas y clientes.")).toBeInTheDocument();
+  await act(() => router.navigate("/clientes"));
+
+  expect(await screen.findByText("910000005")).toBeInTheDocument();
+  expect(screen.getByText("Página 2")).toBeInTheDocument();
+  expect(screen.getByPlaceholderText("Buscar clientes...")).toHaveValue("Luis");
+  expect(screen.getByText("Sede: Sede Valledupar")).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Salir" }));
+  await user.type(await screen.findByPlaceholderText("Correo"), CREDENTIALS.email);
+  await user.type(screen.getByPlaceholderText("Contraseña"), CREDENTIALS.password);
+  await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
+  expect(await screen.findByText("Aquí puedes gestionar tus ventas y clientes.")).toBeInTheDocument();
+  await act(() => router.navigate("/clientes"));
+
+  await waitForCustomers();
+  expect(screen.getByText("Página 1")).toBeInTheDocument();
+  expect(screen.getByPlaceholderText("Buscar clientes...")).toHaveValue("");
+  expect(screen.queryByText(/^Sede: /)).not.toBeInTheDocument();
+});
+
+test("limpiar filtros descarta lo que se acaba de escribir", async () => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await chooseBranch(user, "Sede Valledupar");
+  await waitForOnlyLuis();
+  const requests = spyListRequests();
+
+  await search(user, "Lu");
+  await user.click(screen.getByRole("button", { name: "Limpiar filtros" }));
+
+  expect(await screen.findByText("900000001")).toBeInTheDocument();
+  expect(screen.getByPlaceholderText("Buscar clientes...")).toHaveValue("");
+  // Más que la espera de 300 ms de la búsqueda
+  await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+  expect(requests).not.toHaveBeenCalledWith(expect.objectContaining({ search: "Lu" }));
 });

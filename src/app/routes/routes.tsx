@@ -6,7 +6,7 @@ import AuthPage from "@/features/auth/AuthPage.tsx";
 
 import { ProtectedRoute } from "@/shared/protectedRoute";
 import MainLayout from "@/app/layout/MainLayout.tsx";
-import CustomerPage from '@/features/customer/customerPage.tsx'; 
+import { CustomersPage } from '@/features/customer';
 import { ProductsPage } from '@/features/products';
 import { PurchasePage } from '@/features/newPurchase/PurchasePage';
 import RegisterForm from '@/features/auth/components/RegisterForm';
@@ -24,7 +24,7 @@ export const routes: RouteObject[] = [
           { path: "/", element: <DashboardPage /> },
           { path: "/dashboard", element: <DashboardPage /> },
           { path: "/dashboard-detail", element: <DashboardDetailPage /> },
-          { path: "/clientes", element: <CustomerPage /> },
+          { path: "/clientes", element: <CustomersPage /> },
           { path: "/productos", element: <ProductsPage /> },
           { path: "/usuarios", element: <RegisterForm /> },
           { path: "/nueva-compra/:customer_document?", element: <PurchasePage />},

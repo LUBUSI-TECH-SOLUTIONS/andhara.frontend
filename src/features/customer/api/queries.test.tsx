@@ -248,6 +248,25 @@ describe("historial", () => {
     expect(result.current.history?.historical_purchases).toBe(2);
   });
 
+  test("un fallo atrasado no corta ni marca el historial de otro cliente", async () => {
+    const { result, rerender } = renderHistory(ANA);
+    await waitFor(() => expect(result.current.history).toBeDefined());
+    const pending = holdRequests(PURCHASES);
+    act(() => refreshCustomers(ANA));
+    await waitFor(() => expect(pending).toHaveLength(1));
+    rerender({ document: LUIS });
+    await waitFor(() => expect(pending).toHaveLength(2));
+
+    pending[0](HttpResponse.error());
+    await settle();
+    expect(result.current).toMatchObject({ history: undefined, isLoading: true, error: null, isOutdated: false });
+
+    pending[1](history(2));
+    await waitFor(() => expect(result.current.history?.historical_purchases).toBe(2));
+    expect(result.current.isOutdated).toBe(false);
+    expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(0);
+  });
+
   test("refreshCustomers solo recarga el historial de ese cliente", async () => {
     const requests = recordRequests(PURCHASES);
     const ana = renderHistory(ANA);
