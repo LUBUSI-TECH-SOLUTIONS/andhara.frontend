@@ -334,6 +334,34 @@ test("si tampoco se puede actualizar el historial, lo conserva y avisa en la pan
   await expectToasts("No se pudo conectar con el servidor");
 });
 
+test("la primera carga del historial no se confunde con no tener compras", async () => {
+  const history = hold("get", "*/v1/customer/purchases");
+  renderApp("/nueva-compra/900000001");
+  expect(await screen.findByText("Cargando el historial…")).toHaveRole("status");
+
+  history.respond(HttpResponse.json({ historical_purchases: 0, purchases: [] }));
+  await waitFor(() => expect(screen.queryByText("Cargando el historial…")).not.toBeInTheDocument());
+});
+
+test("tras un fallo, avisa que las compras en pantalla se están actualizando", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await fillSale(user);
+  expect(await screen.findByText(/Compra del/)).toBeInTheDocument();
+  expect(screen.queryByText("Actualizando el historial…")).not.toBeInTheDocument();
+  server.use(http.post("*/v1/purchase/create", () => HttpResponse.error()));
+  const history = hold("get", "*/v1/customer/purchases");
+  await user.click(screen.getByRole("button", { name: "Crear Venta" }));
+
+  expect(await screen.findByText("Actualizando el historial…")).toHaveRole("status");
+  expect(screen.getByText(/Compra del/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Crear Venta" })).toBeEnabled();
+
+  const purchase = { ...db.customers[0].last_purchase!, total_purchase: 47600 };
+  history.respond(HttpResponse.json({ historical_purchases: 47600, purchases: [purchase] }));
+  expect(await screen.findByText(/47\.600/)).toBeInTheDocument();
+  expect(screen.queryByText("Actualizando el historial…")).not.toBeInTheDocument();
+});
+
 test("el aviso de historial sin actualizar desaparece al cambiar de cliente", async () => {
   const { user } = renderApp("/nueva-compra");
   await fillSale(user);
@@ -729,6 +757,51 @@ test("un cliente que quedó inactivo desde la última visita tampoco puede compr
   expect(screen.getByRole("tab", { name: "Productos" })).toBeDisabled();
   expect(screen.getByRole("tab", { name: "Resumen" })).toBeDisabled();
   expect(screen.queryByText(/Nueva Venta Ana/)).not.toBeInTheDocument();
+});
+
+const NO_BRANCH = "El cliente no tiene sede. Asígnale una en Clientes para registrar la venta";
+
+const expectNoSale = () => {
+  expect(screen.getByRole("tab", { name: "Productos" })).toBeDisabled();
+  expect(screen.getByRole("tab", { name: "Resumen" })).toBeDisabled();
+  expect(screen.queryByText(/Nueva Venta Ana/)).not.toBeInTheDocument();
+};
+
+test("a un cliente sin sede abierto por URL no se le puede vender", async () => {
+  db.customers[0].branch = null;
+  const { user } = renderApp("/nueva-compra/900000001");
+  await expectToasts(NO_BRANCH);
+  expectNoSale();
+
+  // Con los demás datos completos tampoco se puede avanzar ni enviar
+  await fillDetails(user);
+  expect(screen.getByRole("button", { name: "Siguiente" })).toBeDisabled();
+  const sale = holdSale();
+  await act(async () => {
+    fireEvent.submit(screen.getByLabelText("Cliente").closest("form")!);
+  });
+  expect(sale.requests).toHaveLength(0);
+});
+
+test("un cliente sin sede aparece en la búsqueda y, al elegirlo, se explica por qué no puede comprar", async () => {
+  db.customers[0].branch = null;
+  const { user } = renderApp("/nueva-compra");
+  await selectCustomer(user);
+  await expectToasts(NO_BRANCH);
+  expectNoSale();
+});
+
+test("si el cliente quedó sin sede desde la última visita, no conserva la venta", async () => {
+  const { user, router } = renderApp("/nueva-compra/900000001");
+  await screen.findByText(/Nueva Venta Ana Prueba/);
+  await addCrema(user);
+  await act(() => router.navigate("/clientes"));
+  db.customers[0].branch = null;
+
+  await act(() => router.navigate("/nueva-compra/900000001"));
+  await expectToasts(NO_BRANCH);
+  expectNoSale();
+  expect(usePurchaseStore.getState()).toMatchObject(emptySale);
 });
 
 const addCrema = async (user: UserEvent) => {

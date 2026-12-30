@@ -60,6 +60,8 @@ export const useCustomerHistory = (document: string | undefined) => {
     history,
     error,
     isLoading: !history && isFetching,
+    /** Se está volviendo a pedir: puede faltar una compra en lo mostrado. */
+    isReloading: !!history && isFetching,
     /** La última recarga falló: lo mostrado puede no estar al día, también mientras se vuelve a pedir. */
     isOutdated: !!history && !!lastError,
     retry: () => {

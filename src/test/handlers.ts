@@ -31,6 +31,17 @@ const numberParam = (params: URLSearchParams, name: string, fallback: number) =>
 const findDiagnoses = (ids: CustomerRequest["customer_diagnosis"]) =>
   db.diagnoses.filter((d) => (ids ?? []).some((item) => item === d.id_diagnosis));
 
+/** Los textos vacíos no se revisan aquí. */
+const customerError = ({ phone_number, customer_first_name, customer_last_name }: CustomerUpdate) => {
+  if (phone_number && phone_number.length !== 10) return invalid(["phone_number"], "Must have 10 characters");
+  if (customer_first_name && customer_first_name.length > 100) {
+    return invalid(["customer_first_name"], "Must have at most 100 characters");
+  }
+  if (customer_last_name && customer_last_name.length > 100) {
+    return invalid(["customer_last_name"], "Must have at most 100 characters");
+  }
+};
+
 const toCustomer = (data: CustomerRequest): Customer => ({
   customer_document: data.customer_document,
   document_type: data.document_type as Customer["document_type"],
@@ -90,7 +101,7 @@ const customerHandlers = [
     const limit = numberParam(params, "limit", 100);
 
     const found = db.customers.filter((c) => {
-      if (branch && c.branch.id_branch !== branch) return false;
+      if (branch && c.branch?.id_branch !== branch) return false;
       const fields = [c.customer_document, c.customer_first_name, c.customer_last_name];
       // Basta con que coincida una de las palabras
       return search.split(/\s+/).some((word) => fields.some((f) => f.toLowerCase().includes(word)));
@@ -104,6 +115,8 @@ const customerHandlers = [
   }),
   http.post("*/v1/customer/create-customer", async ({ request }) => {
     const data = (await request.json()) as CustomerRequest;
+    const error = data.phone_number ? customerError(data) : invalid(["phone_number"], "Must have 10 characters");
+    if (error) return error;
     if (db.customers.some((c) => c.customer_document === data.customer_document)) {
       return fail(400, "Error creating customer, please try again");
     }
@@ -114,9 +127,13 @@ const customerHandlers = [
   http.patch("*/v1/customer/update-customer/:document", async ({ params, request }) => {
     const index = db.customers.findIndex((c) => c.customer_document === params.document);
     if (index < 0) return fail(404, "Customer not found");
-    const { id_branch, customer_diagnosis, ...data } = (await request.json()) as CustomerUpdate;
+    const changes = (await request.json()) as CustomerUpdate;
+    const error = customerError(changes);
+    if (error) return error;
+    const { id_branch, customer_diagnosis, ...fields } = changes;
+    const data = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== ""));
     const previous = db.customers[index];
-    // Lo que no llega se conserva; los diagnósticos que llegan reemplazan la lista
+    // Lo que no llega o es un texto vacío se conserva; los diagnósticos que llegan reemplazan la lista
     db.customers[index] = {
       ...previous,
       ...data,
@@ -238,7 +255,7 @@ const serviceHandlers = [
       id_customer_service: service.id_customer_service,
       customer: {
         ...customer,
-        branch_name: customer.branch.branch_name,
+        branch_name: customer.branch?.branch_name,
         customer_full_name: service.customer_full_name,
       },
       purchase: {

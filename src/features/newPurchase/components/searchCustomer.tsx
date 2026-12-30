@@ -77,7 +77,7 @@ export function SearchCustomer({
                         </div>
                         <Separator orientation="vertical" className="mx-2" />
                         <div className="ml-auto text-xs text-muted-foreground space-x-2">
-                          <span>{customer.branch.branch_name}</span>
+                          <span>{customer.branch?.branch_name}</span>
                           {customer.customer_state === false ? (
                             <Badge variant="destructive">
                               Inactivo

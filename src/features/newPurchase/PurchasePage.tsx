@@ -33,6 +33,8 @@ export const PurchasePage = () => {
   const {
     history,
     error: historyError,
+    isLoading: isHistoryLoading,
+    isReloading: isHistoryReloading,
     isOutdated: isHistoryOutdated,
     retry: retryHistory,
   } = useCustomerHistory(saleDocument)
@@ -179,6 +181,14 @@ export const PurchasePage = () => {
           {saleCustomer ? (
             <div className="col-span-1 mx-2 border-dashed border-primary/30">
               <ScrollArea className="h-[600px] border p-4 rounded-md">
+                {/* Siempre montado, para que se anuncie; fijo, para que se vea con las compras desplazadas */}
+                <p
+                  role="status"
+                  className="sticky top-0 bg-card pb-4 text-sm font-medium text-muted-foreground empty:pb-0"
+                >
+                  {isHistoryLoading && "Cargando el historial…"}
+                  {isHistoryReloading && "Actualizando el historial…"}
+                </p>
                 <div className="space-y-6">
                   {isHistoryOutdated && (
                     <p className="text-sm font-medium text-destructive">

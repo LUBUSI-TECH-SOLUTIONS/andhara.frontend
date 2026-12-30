@@ -71,7 +71,7 @@ describe("cliente por documento", () => {
     const hook = renderHook(
       () => {
         const query = useCustomerByDocument(ANA);
-        painted.push(query.data?.branch.id_branch);
+        painted.push(query.data?.branch?.id_branch);
         return query;
       },
       { wrapper },
@@ -81,7 +81,7 @@ describe("cliente por documento", () => {
 
   const loadAnaAndLeave = async () => {
     const { result, unmount } = visitAna();
-    await waitFor(() => expect(result.current.data?.branch.id_branch).toBe(IDS.bogota));
+    await waitFor(() => expect(result.current.data?.branch?.id_branch).toBe(IDS.bogota));
     unmount();
   };
 
@@ -92,7 +92,7 @@ describe("cliente por documento", () => {
     const { result, painted } = visitAna();
 
     expect(result.current.data).toBeUndefined();
-    await waitFor(() => expect(result.current.data?.branch.id_branch).toBe(IDS.valledupar));
+    await waitFor(() => expect(result.current.data?.branch?.id_branch).toBe(IDS.valledupar));
     expect(painted).not.toContain(IDS.bogota);
   });
 
@@ -416,13 +416,13 @@ describe("escrituras", () => {
 
   test("editar actualiza al cliente de una venta abierta", async () => {
     const { result } = renderHook(() => ({ customer: useCustomerByDocument(ANA), ...useWrites() }), { wrapper });
-    await waitFor(() => expect(result.current.customer.data?.branch.id_branch).toBe(IDS.bogota));
+    await waitFor(() => expect(result.current.customer.data?.branch?.id_branch).toBe(IDS.bogota));
     const reloads = holdRequests(CUSTOMERS);
 
     await act(() => result.current.update.mutateAsync({ document: ANA, changes: { id_branch: IDS.valledupar } }));
 
     await waitFor(() => expect(reloads).toHaveLength(1));
-    expect(result.current.customer.data?.branch.id_branch).toBe(IDS.valledupar);
+    expect(result.current.customer.data?.branch?.id_branch).toBe(IDS.valledupar);
   });
 
   test.each([
