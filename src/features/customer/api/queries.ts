@@ -38,6 +38,8 @@ export const useCustomerByDocument = (document: string | undefined, earlier?: Vi
 /** Guarda un cliente recién obtenido. Con la visita que devuelve, se usa sin volver a consultarlo. */
 export const seedCustomer = (customer: Customer): Visit => {
   const queryKey = customerKeys.byDocument(customer.customer_document)
+  // Una consulta en curso traería datos anteriores a estos. Se descarta en el acto, sin esperar
+  void queryClient.cancelQueries({ queryKey, exact: true })
   // Antes de guardar: así el dato siempre cuenta como recibido en esta visita
   const visit = { id: hashKey(queryKey), since: Date.now() }
   queryClient.setQueryData<Customer | null>(queryKey, customer)

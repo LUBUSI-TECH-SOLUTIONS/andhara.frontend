@@ -126,6 +126,32 @@ describe("cliente por documento", () => {
     expect(requests).toHaveLength(0);
   });
 
+  test("guardar al cliente elegido descarta la consulta en curso", async () => {
+    const outdated = structuredClone(db.customers[0]);
+    const pending = holdRequests(CUSTOMERS);
+    const { result } = renderHook(() => useCustomerByDocument(ANA), { wrapper });
+    await waitFor(() => expect(pending).toHaveLength(1));
+    const chosen = { ...outdated, branch: findBranch(IDS.valledupar) };
+    const expectChosen = async () => {
+      expect(queryClient.getQueryState(customerKeys.byDocument(ANA))).toMatchObject({
+        data: chosen,
+        status: "success",
+        fetchStatus: "idle",
+        error: null,
+      });
+      // La pantalla se entera un instante después que la caché
+      await waitFor(() => expect(result.current).toMatchObject({ data: chosen, error: null, isFetching: false }));
+    };
+
+    act(() => void seedCustomer(chosen));
+    await expectChosen();
+
+    pending[0](HttpResponse.json([outdated]));
+    await settle();
+    await expectChosen();
+    expect(pending).toHaveLength(1);
+  });
+
   test("encuentra el documento exacto", async () => {
     db.customers.unshift({ ...db.customers[1], customer_document: "9000000010" });
     const { result, rerender } = renderHook(({ document }) => useCustomerByDocument(document), {

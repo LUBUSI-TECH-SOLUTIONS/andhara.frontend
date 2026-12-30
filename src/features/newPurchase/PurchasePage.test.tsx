@@ -1,7 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
+import apiClient from "@/app/apiClient";
 import { queryClient } from "@/app/queryClient";
 import { useCustomerStore } from "@/app/stores/customers/customerStore";
 import { usePurchaseStore } from "@/app/stores/purchaseStore";
@@ -79,8 +80,8 @@ const recordUrls = (path: string) => {
   return urls;
 };
 
-/** Tiempo para que llegue una respuesta que debe ignorarse. */
-const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+/** Espera a que no quede ninguna consulta en curso. */
+const waitForQueries = () => waitFor(() => expect(queryClient.isFetching()).toBe(0));
 
 const expectNoToasts = () => expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(0);
 
@@ -313,7 +314,7 @@ test("una venta que falla tras cambiar de cliente no trae el historial anterior"
 
   sale.respond(HttpResponse.error());
   await expectToasts("No se pudo conectar con el servidor");
-  await settle();
+  await waitForQueries();
   expect(history.filter((url) => url.includes("document=900000001"))).toEqual([]);
 });
 
@@ -553,8 +554,7 @@ test.each(["/nueva-compra/900000002", "/clientes"])(
     const shown = path === "/clientes" ? "900000002" : "Nueva Venta Luis Ejemplo";
     await screen.findByText(shown);
 
-    ana.release();
-    await settle();
+    await ana.release();
     expect(screen.getByText(shown)).toBeInTheDocument();
     expect(screen.queryByText(/Nueva Venta Ana/)).not.toBeInTheDocument();
     expectNoToasts();
@@ -570,8 +570,7 @@ test("muestra los resultados de la última búsqueda", async () => {
   await user.type(screen.getByLabelText("Cliente"), "Luis");
   expect(await screen.findByRole("option", { name: /Luis Ejemplo/ })).toBeInTheDocument();
 
-  ana.release();
-  await settle();
+  await ana.release();
   expect(screen.getByRole("option", { name: /Luis Ejemplo/ })).toBeInTheDocument();
   expect(screen.queryByRole("option", { name: /Ana Prueba/ })).not.toBeInTheDocument();
 });
@@ -599,18 +598,42 @@ test("buscar en Nueva venta no hereda la página ni la sede de Clientes", async 
   expect(await screen.findByPlaceholderText("Buscar clientes...")).toHaveValue("");
 });
 
-/** Retiene las peticiones cuya URL contiene `match` y deja que las atienda la API simulada. */
+const nextTick = () => new Promise((resolve) => setTimeout(resolve));
+
+/**
+ * Retiene las peticiones cuya URL contiene `match`. `release` las responde, con la API simulada
+ * si no se indica otra cosa, y espera a que la app termine de procesarlas.
+ */
 const delay = (path: string, match: string) => {
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
+  let respond: (response?: Response) => void = () => {};
+  const held = new Promise<Response | undefined>((resolve) => (respond = resolve));
   const requests: Request[] = [];
   server.use(
     http.get(path, async ({ request }) => {
       if (!request.url.includes(match)) return;
       requests.push(request);
-      await held;
+      return held;
     }),
   );
+  // Una prueba puede retener varias peticiones: todas comparten el mismo espía
+  const client = vi.isMockFunction(apiClient.request)
+    ? vi.mocked(apiClient.request)
+    : vi.spyOn(apiClient, "request");
+  onTestFinished(() => client.mockRestore());
+
+  const release = async (response?: Response) => {
+    const answers = client.mock.calls.flatMap(([{ url, params }], call) =>
+      `${url}?${new URLSearchParams(params)}`.includes(match) ? [client.mock.results[call].value] : [],
+    );
+    expect(answers).not.toHaveLength(0);
+    respond(response);
+    await act(async () => {
+      await Promise.allSettled(answers);
+      // TanStack Query avisa a la pantalla en un temporizador posterior a la respuesta
+      await nextTick();
+      await nextTick();
+    });
+  };
   return { release, requests };
 };
 
@@ -636,9 +659,8 @@ test.each(["antes", "después"])(
     await act(() => router.navigate("/nueva-compra/900000001"));
     if (!ana) await screen.findByText(/Nueva Venta Ana Prueba/);
 
-    history.release();
-    await settle();
-    ana?.release();
+    await history.release();
+    await ana?.release();
     expect(await screen.findByText(/Nueva Venta Ana Prueba/)).toBeInTheDocument();
     expect(await screen.findByText(/Compra del/)).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -660,8 +682,7 @@ test("un historial que llega tras salir de Clientes no abre la hoja al volver", 
   await user.click((await customerRow("900000002")).getByRole("button", { name: "No registrado" }));
   await waitFor(() => expect(history.requests).toHaveLength(1));
   await act(() => router.navigate("/dashboard"));
-  history.release();
-  await settle();
+  await history.release();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   await act(() => router.navigate("/clientes"));
   await screen.findByText("900000002");
@@ -691,7 +712,7 @@ test("con otro cliente en la URL no se puede registrar la venta", async () => {
   expect(screen.getByRole("button", { name: "Siguiente" })).toBeDisabled();
   expect(usePurchaseStore.getState()).toMatchObject(emptySale);
 
-  luis.release();
+  await luis.release();
   expect(await screen.findByText(/Nueva Venta Luis Ejemplo/)).toBeInTheDocument();
   expect(usePurchaseStore.getState()).toMatchObject(emptySale);
   expect(sale.requests).toHaveLength(0);
@@ -736,7 +757,7 @@ test("volver a entrar usa la sede actual del cliente", async () => {
   expect(screen.queryByText(/Nueva Venta Ana/)).not.toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "Productos" })).toBeDisabled();
 
-  ana.release();
+  await ana.release();
   await screen.findByText(/Nueva Venta Ana Prueba/);
   await sellCrema(user);
   expect(db.purchases[0]).toMatchObject({ customer_document: "900000001", id_branch: IDS.valledupar });
@@ -780,7 +801,7 @@ test("mientras se consulta al cliente no se puede avanzar", async () => {
   expect(screen.getByRole("tab", { name: "Resumen" })).toBeDisabled();
   expectNoToasts();
 
-  ana.release();
+  await ana.release();
   await screen.findByText(/Nueva Venta Ana Prueba/);
   expect(screen.getByRole("tab", { name: "Productos" })).toBeEnabled();
 });
@@ -800,8 +821,7 @@ test.each([
   await act(() => router.navigate("/nueva-compra/900000001"));
 
   for (const name of order) {
-    held[name].release();
-    await settle();
+    await held[name].release();
     expect(screen.queryByText(/Nueva Venta Luis/)).not.toBeInTheDocument();
   }
   expect(await screen.findByText("Nueva Venta Ana Prueba")).toBeInTheDocument();
@@ -821,6 +841,45 @@ test("si cambia la sede durante la venta, vacía el carrito y avisa", async () =
 
   await expectToasts(BRANCH_CHANGED);
   expect(usePurchaseStore.getState()).toMatchObject(emptySale);
+});
+
+test("una respuesta atrasada no reemplaza al cliente recién elegido", async () => {
+  const outdated = structuredClone(db.customers[0]);
+  const ana = delay("*/v1/customer/customers", "search=900000001");
+  const { user } = renderApp("/nueva-compra/900000001");
+  await waitFor(() => expect(ana.requests).toHaveLength(1));
+  db.customers[0].branch = findBranch(IDS.valledupar);
+  await selectCustomer(user);
+  await screen.findByText(/Nueva Venta Ana Prueba/);
+  await fillDetails(user);
+  await addCrema(user);
+
+  await ana.release(HttpResponse.json([outdated]));
+  expectNoToasts();
+  expect(screen.getByText("Productos Disponibles en Sede Valledupar")).toBeInTheDocument();
+  expect(usePurchaseStore.getState().selectedProducts).toHaveLength(1);
+
+  await goNext(user);
+  await user.click(screen.getByRole("button", { name: "Crear Venta" }));
+  await waitFor(() => expect(db.purchases).toHaveLength(1));
+  expect(db.purchases[0]).toMatchObject({ customer_document: "900000001", id_branch: IDS.valledupar });
+});
+
+test("si cambia la sede mientras se registra la venta, solo avisa que se creó", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await fillSale(user);
+  const sale = holdSale();
+  await user.click(screen.getByRole("button", { name: "Crear Venta" }));
+  await waitFor(() => expect(sale.requests).toHaveLength(1));
+
+  act(() => void seedCustomer({ ...db.customers[0], branch: findBranch(IDS.valledupar) }));
+  await waitFor(() => expect(usePurchaseStore.getState()).toMatchObject(emptySale));
+  expectNoToasts();
+
+  sale.respond(HttpResponse.json({}));
+  await expectToasts("Venta creada correctamente");
+  expect(sale.requests).toHaveLength(1);
+  expect(await sale.requests[0].json()).toEqual(expectedSale);
 });
 
 test("si cambia la sede con el carrito vacío, no avisa", async () => {
@@ -856,7 +915,7 @@ test("cambiar de pestaña no vuelve a consultar al cliente", async () => {
     await user.click(screen.getByRole("tab", { name }));
     expect(screen.getByText("Nueva Venta Ana Prueba")).toBeInTheDocument();
   }
-  await settle();
+  await waitForQueries();
   expect(urls.filter((url) => url.includes("search=900000001"))).toHaveLength(1);
 });
 

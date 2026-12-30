@@ -39,6 +39,8 @@ export const PurchasePage = () => {
 
   // Cambia cada vez que se abandona la venta actual
   const currentSale = useRef({})
+  // La venta que se está enviando, si hay una
+  const submittingSale = useRef<object | null>(null)
 
   // Cliente cuyo carrito se acaba de vaciar con productos dentro
   const emptiedDocument = useRef<string | undefined>(undefined)
@@ -52,7 +54,9 @@ export const PurchasePage = () => {
     }
     return () => {
       const hadProducts = usePurchaseStore.getState().selectedProducts.length > 0
-      emptiedDocument.current = hadProducts ? saleDocument : undefined
+      // Una venta ya enviada no se avisa: pedir los productos otra vez invitaría a repetirla
+      const isSubmitting = submittingSale.current === currentSale.current
+      emptiedDocument.current = hadProducts && !isSubmitting ? saleDocument : undefined
       currentSale.current = {}
       resetSale()
     }
@@ -92,6 +96,7 @@ export const PurchasePage = () => {
     if (usePurchaseStore.getState().isLoading) return
     if (!saleCustomer) return
     const sale = currentSale.current
+    submittingSale.current = sale
     try {
       const finalData: PurchaseRequest = {
         customer_document: saleCustomer.customer_document,
@@ -113,6 +118,8 @@ export const PurchasePage = () => {
       navigate("/dashboard")
     } catch {
       // createPurchase ya avisa y vuelve a pedir el historial, que dice si la venta quedó registrada
+    } finally {
+      submittingSale.current = null
     }
   }
   return (
