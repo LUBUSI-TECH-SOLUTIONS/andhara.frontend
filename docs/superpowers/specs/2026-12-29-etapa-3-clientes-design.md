@@ -1,7 +1,7 @@
 # Etapa 3, Clientes: diseño
 
 Fecha: 2026-12-29
-Estado: pendiente de aprobación; revisado por un segundo lector
+Estado: aprobado el 2026-12-29
 
 Desarrolla el primer módulo de la etapa 3 de `2026-12-28-refactor-frontend-design.md`. Las reglas de arquitectura, pruebas y producción están en `CLAUDE.md` y no se repiten.
 
