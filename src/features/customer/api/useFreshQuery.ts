@@ -18,6 +18,9 @@ interface FreshQueryOptions<T> {
  * Consulta que solo entrega lo recibido desde que se entró o se cambió de clave: lo guardado
  * en una visita anterior puede haber cambiado. `earlier` continúa una visita ya empezada.
  *
+ * Cuenta cuándo llegó la respuesta, no cuándo se pidió: si al volver a entrar sigue una
+ * petición en curso, se aprovecha esa.
+ *
  * No se usa `isFetchedAfterMount`: también es verdadero tras un fallo, y mostraría datos viejos.
  */
 export const useFreshQuery = <T>(options: FreshQueryOptions<T>, earlier?: Visit | null) => {
@@ -41,6 +44,8 @@ export const useFreshQuery = <T>(options: FreshQueryOptions<T>, earlier?: Visit 
     data: dataUpdatedAt >= since ? data : undefined,
     // Mientras se vuelve a pedir, el fallo anterior ya no cuenta
     error: isFetching ? null : error,
+    /** Fallo de la última petición terminada. Con datos cargados, sigue hasta que otra responde bien. */
+    lastError: error,
     isFetching,
     errorUpdatedAt,
     visit,

@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
@@ -9,6 +9,7 @@ import { db, findBranch, IDS } from "@/test/db";
 import { expectToasts } from "@/test/expectToasts";
 import { server } from "@/test/server";
 import {
+  customerKeys,
   refreshCustomers,
   seedCustomer,
   useCustomerByDocument,
@@ -165,6 +166,25 @@ describe("historial", () => {
     expect(result.current.history?.historical_purchases).toBe(11900);
   });
 
+  test("el historial sigue marcado sin actualizar hasta que una recarga responde", async () => {
+    const { result } = renderHistory(ANA);
+    await waitFor(() => expect(result.current.history).toBeDefined());
+    failRequests(PURCHASES);
+    act(() => refreshCustomers(ANA));
+    await waitFor(() => expect(result.current.isOutdated).toBe(true));
+
+    const pending = holdRequests(PURCHASES);
+    act(() => refreshCustomers(ANA));
+    await waitFor(() => expect(pending).toHaveLength(1));
+    await settle();
+    expect(result.current.isOutdated).toBe(true);
+    expect(result.current.history?.historical_purchases).toBe(11900);
+
+    pending[0](history(2));
+    await waitFor(() => expect(result.current.history?.historical_purchases).toBe(2));
+    expect(result.current.isOutdated).toBe(false);
+  });
+
   test("si falla la primera carga del historial, se puede reintentar", async () => {
     server.use(http.get(PURCHASES, () => HttpResponse.error(), { once: true }));
     const { result } = renderHistory(ANA);
@@ -205,6 +225,29 @@ describe("historial", () => {
     await waitFor(() => expect(requests).toHaveLength(3));
     await settle();
     expect(requests.map(({ document }) => document)).toEqual([ANA, LUIS, ANA]);
+  });
+
+  test("refreshCustomers recarga las listas, no el cliente de la venta", async () => {
+    const requests = recordRequests(CUSTOMERS);
+    let listReads = 0;
+    const { result } = renderHook(
+      () => ({
+        customer: useCustomerByDocument(ANA),
+        list: useQuery({
+          queryKey: customerKeys.list({ search: "", id_branch: null, pageIndex: 0, pageSize: 5 }),
+          queryFn: () => ++listReads,
+        }),
+      }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.customer.data).toBeDefined());
+    await waitFor(() => expect(result.current.list.data).toBe(1));
+
+    act(() => refreshCustomers(ANA));
+
+    await waitFor(() => expect(result.current.list.data).toBe(2));
+    await settle();
+    expect(requests).toHaveLength(1);
   });
 
   test("refreshCustomers descarta una lectura en curso", async () => {

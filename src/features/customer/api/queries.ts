@@ -45,7 +45,7 @@ export const seedCustomer = (customer: Customer): Visit => {
 }
 
 export const useCustomerHistory = (document: string | undefined) => {
-  const { data: history, error, isFetching, refetch } = useFreshQuery({
+  const { data: history, error, lastError, isFetching, refetch } = useFreshQuery({
     queryKey: customerKeys.history(document ?? ""),
     queryFn: () => customerApi.purchases(document ?? ""),
     enabled: !!document,
@@ -54,8 +54,8 @@ export const useCustomerHistory = (document: string | undefined) => {
     history,
     error,
     isLoading: !history && isFetching,
-    /** La última recarga falló: lo mostrado puede no estar al día. */
-    isOutdated: !!history && !!error,
+    /** La última recarga falló: lo mostrado puede no estar al día, también mientras se vuelve a pedir. */
+    isOutdated: !!history && !!lastError,
     retry: () => {
       void refetch()
     },

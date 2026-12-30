@@ -6,7 +6,7 @@ export {
   useCustomerHistory,
   useCustomerSearch,
 } from "@/features/customer/api/queries"
-export { useFreshQuery } from "@/features/customer/api/useFreshQuery"
+export type { Visit } from "@/features/customer/api/useFreshQuery"
 export type {
   Customer,
   CustomerPurchase,
