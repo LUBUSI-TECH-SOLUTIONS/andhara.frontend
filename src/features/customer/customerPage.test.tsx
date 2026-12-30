@@ -6,7 +6,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { useAuthStore } from "@/app/stores/authStore";
 import { useCustomerStore } from "@/app/stores/customers/customerStore";
 import { usePurchaseStore } from "@/app/stores/purchaseStore";
-import { CustomerService } from "@/features/customer/services/customerService";
+import { customerApi } from "@/features/customer/api/customerApi";
 import { formaterDate } from "@/lib/utils";
 import { CREDENTIALS, db, IDS } from "@/test/db";
 import { expectToasts } from "@/test/expectToasts";
@@ -252,7 +252,7 @@ test("muestra los resultados de la última búsqueda", async () => {
       if (new URL(request.url).searchParams.get("search") === "Ana") await held;
     }),
   );
-  const requests = vi.spyOn(CustomerService, "getCustomers");
+  const requests = vi.spyOn(customerApi, "list");
   onTestFinished(() => requests.mockRestore());
   const { user } = renderApp("/clientes");
   await waitForCustomers();
@@ -363,7 +363,7 @@ const chooseAction = async (user: UserEvent, document: string, action: string) =
 };
 
 const spyListRequests = () => {
-  const requests = vi.spyOn(CustomerService, "getCustomers");
+  const requests = vi.spyOn(customerApi, "list");
   onTestFinished(() => requests.mockRestore());
   return requests;
 };
@@ -507,7 +507,7 @@ test("quitar un diagnóstico no guarda el cliente", async () => {
   const second = { ...db.diagnoses[0], id_diagnosis: "segundo", diagnosis_name: "Segundo Demo" };
   db.diagnoses.push(second);
   db.customers[0].customer_diagnosis!.push(second);
-  const requests = vi.spyOn(CustomerService, "updateCustomer");
+  const requests = vi.spyOn(customerApi, "update");
   onTestFinished(() => requests.mockRestore());
   const { user } = renderApp("/clientes");
   await waitForCustomers();

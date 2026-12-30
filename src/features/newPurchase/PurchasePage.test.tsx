@@ -5,7 +5,7 @@ import { expect, test, vi } from "vitest";
 import { queryClient } from "@/app/queryClient";
 import { useCustomerStore } from "@/app/stores/customers/customerStore";
 import { usePurchaseStore } from "@/app/stores/purchaseStore";
-import { CustomerService } from "@/features/customer/services/customerService";
+import { customerApi } from "@/features/customer/api/customerApi";
 import { db, IDS } from "@/test/db";
 import { expectToasts } from "@/test/expectToasts";
 import { renderApp } from "@/test/renderApp";
@@ -286,7 +286,7 @@ test("una venta que falla tras cambiar de cliente no trae el historial anterior"
   const sale = holdSale();
   await user.click(screen.getByRole("button", { name: "Crear Venta" }));
   await changeToLuis(user);
-  const history = vi.spyOn(CustomerService, "getCustomerPurchase");
+  const history = vi.spyOn(customerApi, "purchases");
 
   sale.respond(HttpResponse.error());
   // La pantalla decide si recarga el historial antes de que el aviso llegue a verse
@@ -531,7 +531,7 @@ test.each(["/nueva-compra/900000002", "/clientes"])(
         if (new URL(request.url).searchParams.get("search") === "900000001") await held;
       }),
     );
-    const search = vi.spyOn(CustomerService, "getCustomers");
+    const search = vi.spyOn(customerApi, "list");
     const { router } = renderApp("/nueva-compra/900000001");
     await waitFor(() => expect(search).toHaveBeenCalled());
     await act(() => router.navigate(path));
@@ -554,7 +554,7 @@ test("muestra los resultados de la última búsqueda", async () => {
       if (new URL(request.url).searchParams.get("search") === "Ana") await held;
     }),
   );
-  const search = vi.spyOn(CustomerService, "getCustomers");
+  const search = vi.spyOn(customerApi, "list");
   const { user } = renderApp("/nueva-compra");
   await user.type(screen.getByLabelText("Cliente"), "Ana");
   await waitFor(() => expect(search).toHaveBeenCalledWith(expect.objectContaining({ search: "Ana" })));
@@ -601,7 +601,7 @@ const delay = (path: string, match: string) => {
 /** Retiene el historial de Luis; `release` espera a que su respuesta llegue al store. */
 const delayLuisHistory = () => {
   const { release, requests } = delay("*/v1/customer/purchases", "900000002");
-  const service = vi.spyOn(CustomerService, "getCustomerPurchase");
+  const service = vi.spyOn(customerApi, "purchases");
   return {
     requests,
     release: async () => {
@@ -702,7 +702,7 @@ test("con otro cliente seleccionado no se puede registrar la venta", async () =>
 
 test("un cliente inactivo ya seleccionado tampoco puede comprar", async () => {
   useCustomerStore.setState({ selectedCustomer: db.customers[2] });
-  const search = vi.spyOn(CustomerService, "findByDocument");
+  const search = vi.spyOn(customerApi, "findByDocument");
   renderApp("/nueva-compra/900000003");
   await expectToasts("El cliente está inactivo y no se le puede registrar una venta");
   expect(screen.getByRole("tab", { name: "Productos" })).toBeDisabled();

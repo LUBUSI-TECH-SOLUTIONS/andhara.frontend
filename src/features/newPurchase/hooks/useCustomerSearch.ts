@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { CustomerService } from "@/features/customer/services/customerService"
+import { customerApi } from "@/features/customer/api/customerApi"
 import type { Customer } from "@/features/customer/types/customerTypes"
 
 const NO_CUSTOMERS: Customer[] = []
@@ -15,8 +15,8 @@ export function useCustomerSearch(term: string): { customers: Customer[]; isLoad
     let ignore = false
     const timer = setTimeout(async () => {
       try {
-        const { data } = await CustomerService.getCustomers({ search, skip: 0, limit: 20 })
-        if (!ignore) setResult({ search, customers: data })
+        const customers = await customerApi.list({ search, skip: 0, limit: 20 })
+        if (!ignore) setResult({ search, customers })
       } catch (error: any) {
         if (ignore) return
         setResult({ search, customers: NO_CUSTOMERS })

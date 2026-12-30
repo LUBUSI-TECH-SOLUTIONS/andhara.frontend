@@ -20,7 +20,7 @@ import { Badge } from "@/components/ui/badge"
 import { useEffect, useRef } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { toast } from "sonner"
-import { CustomerService } from "@/features/customer/services/customerService"
+import { customerApi } from "@/features/customer/api/customerApi"
 import type { Customer } from "@/features/customer/types/customerTypes"
 import { isSaleCustomer, useSaleCustomer } from "./hooks/useSaleCustomer"
 
@@ -55,7 +55,7 @@ export const PurchasePage = () => {
     if (!urlDocument || isSaleCustomer(selectedCustomer, urlDocument)) return
 
     let ignore = false
-    CustomerService.findByDocument(urlDocument)
+    customerApi.findByDocument(urlDocument)
       .then((customer) => {
         if (ignore) return
         if (!customer) {
