@@ -334,6 +334,34 @@ test("si tampoco se puede actualizar el historial, lo conserva y avisa en la pan
   await expectToasts("No se pudo conectar con el servidor");
 });
 
+test("la primera carga del historial no se confunde con no tener compras", async () => {
+  const history = hold("get", "*/v1/customer/purchases");
+  renderApp("/nueva-compra/900000001");
+  expect(await screen.findByText("Cargando el historial…")).toHaveRole("status");
+
+  history.respond(HttpResponse.json({ historical_purchases: 0, purchases: [] }));
+  await waitFor(() => expect(screen.queryByText("Cargando el historial…")).not.toBeInTheDocument());
+});
+
+test("tras un fallo, avisa que las compras en pantalla se están actualizando", async () => {
+  const { user } = renderApp("/nueva-compra");
+  await fillSale(user);
+  expect(await screen.findByText(/Compra del/)).toBeInTheDocument();
+  expect(screen.queryByText("Actualizando el historial…")).not.toBeInTheDocument();
+  server.use(http.post("*/v1/purchase/create", () => HttpResponse.error()));
+  const history = hold("get", "*/v1/customer/purchases");
+  await user.click(screen.getByRole("button", { name: "Crear Venta" }));
+
+  expect(await screen.findByText("Actualizando el historial…")).toHaveRole("status");
+  expect(screen.getByText(/Compra del/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Crear Venta" })).toBeEnabled();
+
+  const purchase = { ...db.customers[0].last_purchase!, total_purchase: 47600 };
+  history.respond(HttpResponse.json({ historical_purchases: 47600, purchases: [purchase] }));
+  expect(await screen.findByText(/47\.600/)).toBeInTheDocument();
+  expect(screen.queryByText("Actualizando el historial…")).not.toBeInTheDocument();
+});
+
 test("el aviso de historial sin actualizar desaparece al cambiar de cliente", async () => {
   const { user } = renderApp("/nueva-compra");
   await fillSale(user);
