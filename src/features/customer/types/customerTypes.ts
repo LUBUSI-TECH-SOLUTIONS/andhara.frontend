@@ -53,6 +53,9 @@ export interface CustomerRequest{
   id_branch: string | null;
 }
 
+/** Cambios de un cliente existente; el documento lo identifica y no se edita. */
+export type CustomerUpdate = Partial<Omit<CustomerRequest, "customer_document" | "document_type">>
+
 export interface CustomerByDocument{
   customer_document: string;
   document_type: string;

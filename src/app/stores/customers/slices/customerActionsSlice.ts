@@ -4,7 +4,7 @@ import { CustomerCoreSlice } from "./customerCoreSlice";
 import { CustomerFiltersSlice } from "./customerFIltersSlice";
 import { CustomerPaginationSlice } from "./customerPaginationSlice";
 import { CustomerDialogSlice } from "./customerDialogSlice";
-import { CustomerService } from "@/features/customer/services/customerService";
+import { customerApi } from "@/features/customer/api/customerApi";
 import { toast } from "sonner";
 
 export interface CustomerActionsSlice {
@@ -43,14 +43,14 @@ export const createActionsSlice: StateCreator<
 
     try {
       // Se pide uno de más: si llega, hay otra página
-      const response = await CustomerService.getCustomers({
+      const found = await customerApi.list({
         search,
         skip: pageIndex * pageSize,
         limit: pageSize + 1,
         id_branch,
       });
       if (request !== latestCustomersRequest) return;
-      const customers = response.data || [];
+      const customers = found || [];
       if (customers.length === 0 && pageIndex > 0) {
         await goToPage(pageIndex - 1);
         return;
@@ -87,9 +87,9 @@ export const createActionsSlice: StateCreator<
     setIsLoading(true);
 
     try {
-      const response = await CustomerService.getCustomerPurchase(document);
+      const purchases = await customerApi.purchases(document);
       if (request !== latestPurchasesRequest) return;
-      setCustomerPurchase(response.data);
+      setCustomerPurchase(purchases);
       set({ isHistoryOutdated: false });
     } catch (error: any) {
       if (request !== latestPurchasesRequest) return;
@@ -115,7 +115,7 @@ export const createActionsSlice: StateCreator<
 
     try {
       setIsLoading(true);
-      await CustomerService.createCostumer(data);
+      await customerApi.create(data);
       setError(null);
       closeNewDialog();
       toast.success("Cliente creado correctamente");
@@ -141,7 +141,7 @@ export const createActionsSlice: StateCreator<
 
     try {
       setIsLoading(true);
-      await CustomerService.updateCustomer(data);
+      await customerApi.update(data.customer_document, data);
       setError(null);
       // Si ya se seleccionó otra cosa, como el cliente de una venta, no tocarla
       if (get().selectedCustomer === edited) closeEditDialog();
@@ -166,7 +166,7 @@ export const createActionsSlice: StateCreator<
 
     try {
       setIsLoading(true);
-      await CustomerService.toggleCustomer(document, status);
+      await customerApi.setActive(document, status);
       setError(null);
       toast.success(`Cliente ${status ? "activado" : "desactivado"} correctamente`);
     } catch (error: any) {
@@ -185,8 +185,8 @@ export const createActionsSlice: StateCreator<
     if (isLoadingDiagnoses) return;
     set({ isLoadingDiagnoses: true });
     try {
-      const response = await CustomerService.getCustomerDiagnostics();
-      setDiagnosis(response.data || []);
+      const diagnoses = await customerApi.diagnoses();
+      setDiagnosis(diagnoses || []);
     } catch (error: any) {
       const message = error.message || "Failed to fetch diagnoses";
       setError(message);
