@@ -913,3 +913,112 @@ test("limpiar filtros descarta lo que se acaba de escribir", async () => {
   await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
   expect(requests).not.toHaveBeenCalledWith(expect.objectContaining({ search: "Lu" }));
 });
+
+const editCustomer = async (user: UserEvent, document: string) => {
+  await chooseAction(user, document, "Editar");
+  await screen.findByRole("dialog", { name: "Editar Cliente" });
+};
+
+const spyUpdates = () => {
+  const updates = vi.spyOn(customerApi, "update");
+  onTestFinished(() => updates.mockRestore());
+  return updates;
+};
+
+test("corrige el nombre de un cliente con datos pendientes", async () => {
+  const before = structuredClone(db.customers[2]);
+  const updates = spyUpdates();
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await editCustomer(user, "900000003");
+  await user.clear(screen.getByLabelText("Nombre"));
+  await user.type(screen.getByLabelText("Nombre"), "Evita");
+
+  await save(user);
+
+  await expectToasts("Cliente actualizado correctamente");
+  expect(updates.mock.calls).toEqual([["900000003", { customer_first_name: "Evita" }]]);
+  expect(before).toMatchObject({ phone_number: null, email: null, home_address: null, customer_diagnosis: [] });
+  expect(db.customers[2]).toEqual({ ...before, customer_first_name: "Evita" });
+});
+
+test("completa un dato pendiente", async () => {
+  const before = structuredClone(db.customers[2]);
+  const updates = spyUpdates();
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await editCustomer(user, "900000003");
+  await user.type(screen.getByLabelText("Teléfono"), "3000000003");
+
+  await save(user);
+
+  await expectToasts("Cliente actualizado correctamente");
+  expect(updates.mock.calls).toEqual([["900000003", { phone_number: "3000000003" }]]);
+  expect(db.customers[2]).toEqual({ ...before, phone_number: "3000000003" });
+});
+
+test("a un cliente sin diagnósticos se le puede agregar una fila y quitarla", async () => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await editCustomer(user, "900000003");
+  const button = screen.getByRole("button", { name: "Guardar cambios" });
+  await user.click(screen.getByRole("button", { name: "Agregar Diagnóstico" }));
+  await waitFor(() => expect(button).toBeDisabled());
+
+  await user.click(screen.getByRole("button", { name: "Quitar diagnóstico" }));
+
+  await waitFor(() => expect(button).toBeEnabled());
+  expect(screen.queryByText("Al menos un diagnóstico es requerido")).not.toBeInTheDocument();
+});
+
+const clearField = (label: string) => (user: UserEvent) => user.clear(screen.getByLabelText(label));
+
+test.each<[string, (user: UserEvent) => Promise<void>, string]>([
+  ["el correo", clearField("Correo electrónico"), "El correo es requerido"],
+  ["el nombre", clearField("Nombre"), "El nombre es requerido"],
+  ["el apellido", clearField("Apellido"), "El apellido es requerido"],
+  [
+    "la dirección, con espacios",
+    async (user) => {
+      await clearField("Dirección")(user);
+      await user.type(screen.getByLabelText("Dirección"), "       ");
+    },
+    "La dirección es requerida",
+  ],
+  [
+    "los diagnósticos",
+    (user) => user.click(screen.getByRole("button", { name: "Quitar diagnóstico" })),
+    "Al menos un diagnóstico es requerido",
+  ],
+])("no deja borrar un dato que existía: %s", async (_, erase, message) => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await editCustomer(user, "900000001");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeEnabled());
+
+  await erase(user);
+
+  expect(await screen.findByText(message)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeDisabled();
+});
+
+test("mientras se guarda no se puede escribir; si falla, se conserva lo escrito", async () => {
+  const patch = hold("patch", UPDATE);
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await openEditAna(user);
+  await save(user);
+  await waitFor(() => expect(patch.requests).toHaveLength(1));
+
+  const labels = ["Nombre", "Apellido", "Teléfono", "Correo electrónico", "Dirección"];
+  for (const label of labels) expect(screen.getByLabelText(label)).toBeDisabled();
+
+  patch.release(reject());
+
+  await expectToasts(REJECTED);
+  await waitFor(() => {
+    for (const label of labels) expect(screen.getByLabelText(label)).toBeEnabled();
+  });
+  expect(screen.getByLabelText("Nombre")).toHaveValue("Anita");
+  expect(screen.getByLabelText("Apellido")).toHaveValue("Prueba");
+});

@@ -1,9 +1,9 @@
-import { useRef } from "react"
+import { useMemo, useRef } from "react"
 import { branchesStatic, typesDocument } from "@/shared/static"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useCreateCustomer, useDiagnoses, useUpdateCustomer } from "@/features/customer/api/queries"
-import { customerEschema, type CustomerFormValue } from "@/features/customer/schema/customerSchema"
+import { customerSchema, type CustomerFormValue } from "@/features/customer/schema/customerSchema"
 import type { Customer, DiagnosisTypes } from "@/features/customer/types/customerTypes"
 import { toCreatePayload, toUpdatePayload } from "@/features/customer/utils/customerPayload"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -58,8 +58,9 @@ export const CustomerDialog = ({ customer, open, onClose }: CustomerDialogProps)
   const diagnoses = useDiagnoses(open)
   const diagnosisOptions = getDiagnosisOptions(diagnoses.data ?? [], customer)
 
+  const resolver = useMemo(() => zodResolver(customerSchema(customer)), [customer])
   const form = useForm<CustomerFormValue>({
-    resolver: zodResolver(customerEschema),
+    resolver,
     mode: "onChange",
     defaultValues: getDefaultValues(customer),
   })
@@ -74,9 +75,10 @@ export const CustomerDialog = ({ customer, open, onClose }: CustomerDialogProps)
     form.setValue(
       "customer_diagnosis",
       form.getValues("customer_diagnosis").filter((_, i) => i !== index),
-      // Sin validar, quitar uno sin elegir dejaría "Guardar cambios" deshabilitado
-      { shouldValidate: true },
     )
+    // Sin validar, quitar uno sin elegir dejaría "Guardar cambios" deshabilitado.
+    // `shouldValidate` no sirve: con la lista vacía no valida nada
+    void form.trigger("customer_diagnosis")
   }
 
   const onSubmit = (values: CustomerFormValue) => {
@@ -180,7 +182,7 @@ export const CustomerDialog = ({ customer, open, onClose }: CustomerDialogProps)
                     <FormItem>
                       <FormLabel>Nombre</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="Ingrese el nombre" />
+                        <Input {...field} disabled={isSaving} placeholder="Ingrese el nombre" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -193,7 +195,7 @@ export const CustomerDialog = ({ customer, open, onClose }: CustomerDialogProps)
                     <FormItem>
                       <FormLabel>Apellido</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="Ingrese el apellido" />
+                        <Input {...field} disabled={isSaving} placeholder="Ingrese el apellido" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -278,7 +280,7 @@ export const CustomerDialog = ({ customer, open, onClose }: CustomerDialogProps)
                     <FormItem>
                       <FormLabel>Teléfono</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="Ingrese el teléfono" />
+                        <Input {...field} disabled={isSaving} placeholder="Ingrese el teléfono" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -291,7 +293,7 @@ export const CustomerDialog = ({ customer, open, onClose }: CustomerDialogProps)
                     <FormItem>
                       <FormLabel>Correo electrónico</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="Ingrese el correo electrónico" />
+                        <Input {...field} disabled={isSaving} placeholder="Ingrese el correo electrónico" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -304,7 +306,7 @@ export const CustomerDialog = ({ customer, open, onClose }: CustomerDialogProps)
                     <FormItem>
                       <FormLabel>Dirección</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="Ingrese la dirección" />
+                        <Input {...field} disabled={isSaving} placeholder="Ingrese la dirección" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>

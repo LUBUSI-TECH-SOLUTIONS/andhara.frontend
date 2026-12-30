@@ -86,7 +86,7 @@ En la pantalla:
 ### Con páginas o búsqueda en la API: copia `src/features/customer`
 
 - Para mostrar datos que se pueden editar o vender, lee con `useFreshQuery` (`api/useFreshQuery.ts`): solo entrega lo recibido desde que se entró o se cambió de clave. No uses `isFetchedAfterMount`: también es verdadero tras un fallo y mostraría datos viejos.
-- Cada consulta tiene su clave. Lo confirmado al editar o cambiar el estado se reemplaza en todas las que lo guardan (listas, búsquedas y por documento), conservando la fecha de cada una (`saveConfirmed` en `api/queries.ts`).
+- Cada consulta tiene su clave. Lo confirmado al editar o cambiar el estado se reemplaza en todas las que lo guardan (listas, búsquedas y por documento): `saveConfirmed` en `api/queries.ts`. Las listas y búsquedas conservan su fecha; la consulta por documento cuenta como recién recibida.
 - Al editar, envía solo lo que cambió la persona (`toUpdatePayload` en `utils/customerPayload.ts`).
 - `store.ts` es solo para lo que se conserva entre pantallas (búsqueda, sede y página), y se borra al cerrar sesión (`resetCustomerView` en `src/app/layout/MainLayout.tsx`).
 - Una consulta por pantalla, repartida por contexto: en la venta, `PurchasePage` consulta al cliente y las pestañas lo leen con `useSaleCustomer` (`src/features/newPurchase/hooks/useSaleCustomer.ts`).
