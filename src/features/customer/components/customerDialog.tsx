@@ -1,11 +1,13 @@
-import { useCustomerStore } from "@/app/stores/customers/customerStore"
-import { useEffect } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { branchesStatic, typesDocument } from "@/shared/static"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { DialogDescription } from "@/components/ui/dialog"
-import { customerEschema, CustomerFormValue } from "@/features/customer/schema/customerSchema"
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { useCreateCustomer, useDiagnoses, useUpdateCustomer } from "@/features/customer/api/queries"
+import { customerSchema, type CustomerFormValue } from "@/features/customer/schema/customerSchema"
+import type { Customer, DiagnosisTypes } from "@/features/customer/types/customerTypes"
+import { toCreatePayload, toUpdatePayload } from "@/features/customer/utils/customerPayload"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -15,147 +17,109 @@ import { Loader2, Plus, UserPen, UserPlus } from "lucide-react"
 import { Separator } from "@/components/ui/separator"
 import { ScrollArea } from "@/components/ui/scroll-area"
 
-export const CustomerDialog = () => {
-  const {
-    createCustomer,
-    updateCustomer,
-    isLoading,
-    selectedCustomer,
-    isNewDialogOpen,
-    isEditDialogOpen,
-    closeEditDialog,
-    closeNewDialog,
-    fetchDiagnoses,
-    allDiagnoses
-  } = useCustomerStore()
+interface CustomerDialogProps {
+  /** Cliente a editar, tal como estaba al abrir. `null` para crear. */
+  customer: Customer | null
+  open: boolean
+  onClose: () => void
+}
 
-  // El cliente elegido en una venta no es un cliente por editar
-  const editedCustomer = isEditDialogOpen ? selectedCustomer : null
-  const isEditing = !!editedCustomer
-  const isOpen = isEditDialogOpen || isNewDialogOpen
+const getDefaultValues = (customer: Customer | null): CustomerFormValue => ({
+  customer_document: customer?.customer_document ?? "",
+  document_type: customer?.document_type ?? "",
+  customer_first_name: customer?.customer_first_name ?? "",
+  customer_last_name: customer?.customer_last_name ?? "",
+  customer_diagnosis: customer?.customer_diagnosis?.map((d) => d.id_diagnosis) ?? [],
+  phone_number: customer?.phone_number ?? "",
+  email: customer?.email ?? "",
+  home_address: customer?.home_address ?? "",
+  customer_state: customer?.customer_state ?? true,
+  id_branch: customer?.branch?.id_branch ?? "",
+})
 
-  useEffect(() => {
-    fetchDiagnoses()
-  }, [fetchDiagnoses])
-
-  // Si no llegaron, se piden otra vez al abrir
-  const hasDiagnoses = allDiagnoses.length > 0
-  useEffect(() => {
-    if (isOpen && !hasDiagnoses) fetchDiagnoses()
-  }, [isOpen, hasDiagnoses, fetchDiagnoses])
-
-  const handleOpenChange = (open: boolean) => {
-    if (!open) {
-      if (isEditDialogOpen) {
-        closeEditDialog()
-      }
-      if (isNewDialogOpen) {
-        closeNewDialog()
-      }
-    }
+/** La lista general más los que el cliente ya tiene, que pueden no venir en ella. */
+const getDiagnosisOptions = (general: DiagnosisTypes[], customer: Customer | null): DiagnosisTypes[] => {
+  const options = new Map(general.map((d) => [d.id_diagnosis, d]))
+  for (const own of customer?.customer_diagnosis ?? []) {
+    if (!options.has(own.id_diagnosis)) options.set(own.id_diagnosis, own)
   }
+  return [...options.values()]
+}
 
+/** Las sedes de siempre más la que el cliente ya tiene, que puede no estar entre ellas. */
+const getBranchOptions = (customer: Customer | null) => {
+  const own = customer?.branch
+  return !own || branchesStatic.some((b) => b.id_branch === own.id_branch) ? branchesStatic : [...branchesStatic, own]
+}
+
+/** Cada apertura debe ser una instancia nueva (`key`): los valores iniciales se leen al montar. */
+export const CustomerDialog = ({ customer, open, onClose }: CustomerDialogProps) => {
+  const isEditing = !!customer
+  const createCustomer = useCreateCustomer()
+  const updateCustomer = useUpdateCustomer()
+  const isSaving = createCustomer.isPending || updateCustomer.isPending
+  // isPending llega con el siguiente render: un doble clic alcanzaría a enviar dos veces
+  const submitted = useRef(false)
+
+  const diagnoses = useDiagnoses(open)
+  const diagnosisOptions = getDiagnosisOptions(diagnoses.data ?? [], customer)
+
+  const resolver = useMemo(() => zodResolver(customerSchema(customer)), [customer])
   const form = useForm<CustomerFormValue>({
-    resolver: zodResolver(customerEschema),
+    resolver,
     mode: "onChange",
-    defaultValues: {
-      customer_document: "",
-      document_type: "CC",
-      customer_first_name: "",
-      customer_last_name: "",
-      customer_diagnosis: [],
-      phone_number: "",
-      email: "",
-      home_address: "",
-      customer_state: true,
-      id_branch: branchesStatic[0].id_branch,
-    }
+    defaultValues: getDefaultValues(customer),
   })
 
-  const diagnosis = form.watch("customer_diagnosis")
+  // Sin sede no se puede guardar: se dice al abrir, antes de que la persona cambie algo
+  const lacksBranch = isEditing && !customer.branch
+  const { trigger } = form
+  useEffect(() => {
+    if (open && lacksBranch) void trigger("id_branch")
+  }, [open, lacksBranch, trigger])
+
+  const selectedDiagnoses = form.watch("customer_diagnosis")
 
   const addDiagnosis = () => {
-    const currentDiagnosis = form.getValues("customer_diagnosis") || []
-    form.setValue("customer_diagnosis", [...currentDiagnosis, ""])
+    form.setValue("customer_diagnosis", [...form.getValues("customer_diagnosis"), ""])
   }
 
   const removeDiagnosis = (index: number) => {
-    const currentDiagnosis = form.getValues("customer_diagnosis") || []
-    currentDiagnosis.splice(index, 1)
-    form.setValue("customer_diagnosis", currentDiagnosis)
+    form.setValue(
+      "customer_diagnosis",
+      form.getValues("customer_diagnosis").filter((_, i) => i !== index),
+    )
+    // Sin validar, quitar uno sin elegir dejaría "Guardar cambios" deshabilitado.
+    // `shouldValidate` no sirve: con la lista vacía no valida nada
+    void form.trigger("customer_diagnosis")
   }
 
-  useEffect(() => {
-    if (editedCustomer) {
-      form.reset({
-        customer_document: editedCustomer.customer_document,
-        document_type: editedCustomer.document_type,
-        customer_first_name: editedCustomer.customer_first_name,
-        customer_last_name: editedCustomer.customer_last_name,
-        phone_number: editedCustomer.phone_number,
-        email: editedCustomer.email,
-        customer_diagnosis: editedCustomer.customer_diagnosis?.map(d => String(d.id_diagnosis)) ?? [],
-        home_address: editedCustomer.home_address,
-        customer_state: editedCustomer.customer_state,
-        id_branch:
-          typeof editedCustomer.branch ===
-            "string"
-            ? editedCustomer.branch
-            : editedCustomer.branch?.id_branch ?? undefined
+  const onSubmit = (values: CustomerFormValue) => {
+    if (submitted.current) return
+    submitted.current = true
 
-      })
-    } else {
-      form.reset({
-        customer_document: "",
-        document_type: "",
-        customer_first_name: "",
-        customer_last_name: "",
-        customer_diagnosis: [],
-        phone_number: "",
-        email: "",
-        home_address: "",
-        customer_state: true,
-        id_branch: ""
-      })
+    const callbacks = {
+      onSuccess: onClose,
+      // Solo tras un fallo se puede volver a enviar
+      onError: () => {
+        submitted.current = false
+      },
     }
-  }, [editedCustomer, form, isOpen])
 
-  const onSubmit = async (data: CustomerFormValue) => {
-    try {
-      if (isEditing && editedCustomer) {
-        await updateCustomer({
-          customer_document: editedCustomer.customer_document,
-          document_type: editedCustomer.document_type,
-          customer_first_name: data.customer_first_name,
-          customer_last_name: data.customer_last_name,
-          phone_number: data.phone_number,
-          email: data.email,
-          customer_diagnosis: data.customer_diagnosis,
-          home_address: data.home_address,
-          customer_state: data.customer_state ?? true,
-          id_branch: data.id_branch,
-        })
-      } else {
-        await createCustomer({
-          customer_document: data.customer_document,
-          document_type: data.document_type,
-          customer_first_name: data.customer_first_name,
-          customer_last_name: data.customer_last_name,
-          phone_number: data.phone_number,
-          email: data.email,
-          customer_diagnosis: data.customer_diagnosis,
-          home_address: data.home_address,
-          customer_state: data.customer_state ?? true,
-          id_branch: data.id_branch,
-        })
-      }
-    } catch {
-      // El aviso ya lo muestra el store; el diálogo queda abierto con lo escrito
+    if (!customer) {
+      createCustomer.mutate(toCreatePayload(values), callbacks)
+      return
     }
+    const changes = toUpdatePayload(values, customer)
+    if (Object.keys(changes).length === 0) {
+      onClose()
+      return
+    }
+    updateCustomer.mutate({ document: customer.customer_document, changes }, callbacks)
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent className="sm:max-w-[900px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -184,12 +148,11 @@ export const CustomerDialog = () => {
                       <FormLabel>Tipo de documento</FormLabel>
                       <Select
                         onValueChange={field.onChange}
-                        defaultValue={field.value}
                         value={field.value}
-                        disabled={isEditing || isLoading}
+                        disabled={isEditing || isSaving}
                       >
                         <FormControl>
-                          <SelectTrigger className="w-full" disabled={isLoading}>
+                          <SelectTrigger className="w-full" disabled={isSaving}>
                             <SelectValue placeholder="Seleccione el tipo de documento" />
                           </SelectTrigger>
                         </FormControl>
@@ -214,7 +177,7 @@ export const CustomerDialog = () => {
                       <FormControl>
                         <Input
                           {...field}
-                          disabled={isEditing || isLoading}
+                          disabled={isEditing || isSaving}
                           placeholder="Ingrese el documento"
                           value={field.value}
                         />
@@ -232,7 +195,7 @@ export const CustomerDialog = () => {
                     <FormItem>
                       <FormLabel>Nombre</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="Ingrese el nombre" />
+                        <Input {...field} disabled={isSaving} placeholder="Ingrese el nombre" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -245,7 +208,7 @@ export const CustomerDialog = () => {
                     <FormItem>
                       <FormLabel>Apellido</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="Ingrese el apellido" />
+                        <Input {...field} disabled={isSaving} placeholder="Ingrese el apellido" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -253,7 +216,7 @@ export const CustomerDialog = () => {
                 />
                 <div className="p-4 w-full border rounded-lg col-span-2 bg-neutral-50 space-y-4">
                   {
-                    diagnosis.map((_dig, index) => (
+                    selectedDiagnoses.map((_, index) => (
                       <div key={index} className="mt-2 flex items-end gap-2">
                         <FormField
                           control={form.control}
@@ -266,12 +229,12 @@ export const CustomerDialog = () => {
                                 value={field.value}
                               >
                                 <FormControl>
-                                  <SelectTrigger className="w-full" disabled={isLoading}>
+                                  <SelectTrigger className="w-full" disabled={isSaving}>
                                     <SelectValue placeholder="Seleccione el diagnostico" />
                                   </SelectTrigger>
                                 </FormControl>
                                 <SelectContent>
-                                  {allDiagnoses.map((diagnosis) => (
+                                  {diagnosisOptions.map((diagnosis) => (
                                     <SelectItem key={diagnosis.id_diagnosis} value={diagnosis.id_diagnosis}>
                                       {diagnosis.diagnosis_name}
                                     </SelectItem>
@@ -288,18 +251,28 @@ export const CustomerDialog = () => {
                           variant="ghost"
                           size="icon"
                           onClick={() => removeDiagnosis(index)}
-                          disabled={isLoading}
+                          disabled={isSaving}
                         >
                           <Plus className="rotate-45 h-4 w-4" />
                         </Button>
                       </div>
                     ))
                   }
+                  {diagnoses.error && (
+                    <Alert variant="destructive">
+                      <AlertDescription>
+                        {diagnoses.error.message}
+                        <Button type="button" variant="outline" size="sm" onClick={() => void diagnoses.refetch()}>
+                          Reintentar
+                        </Button>
+                      </AlertDescription>
+                    </Alert>
+                  )}
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => addDiagnosis()}
-                    disabled={isLoading}
+                    onClick={addDiagnosis}
+                    disabled={isSaving}
                     type="button"
                   >
                     <Plus className="mr-2 h-4 w-4" />
@@ -320,7 +293,7 @@ export const CustomerDialog = () => {
                     <FormItem>
                       <FormLabel>Teléfono</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="Ingrese el teléfono" />
+                        <Input {...field} disabled={isSaving} placeholder="Ingrese el teléfono" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -333,7 +306,7 @@ export const CustomerDialog = () => {
                     <FormItem>
                       <FormLabel>Correo electrónico</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="Ingrese el correo electrónico" />
+                        <Input {...field} disabled={isSaving} placeholder="Ingrese el correo electrónico" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -346,7 +319,7 @@ export const CustomerDialog = () => {
                     <FormItem>
                       <FormLabel>Dirección</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="Ingrese la dirección" />
+                        <Input {...field} disabled={isSaving} placeholder="Ingrese la dirección" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -361,16 +334,15 @@ export const CustomerDialog = () => {
                     <FormLabel>Sucursal</FormLabel>
                     <Select
                       onValueChange={field.onChange}
-                      defaultValue={field.value}
                       value={field.value}
                     >
                       <FormControl>
-                        <SelectTrigger className="w-full" disabled={isLoading}>
+                        <SelectTrigger className="w-full" disabled={isSaving}>
                           <SelectValue placeholder="Seleccione la sucursal" />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {branchesStatic.map((branch) => (
+                        {getBranchOptions(customer).map((branch) => (
                           <SelectItem key={branch.id_branch} value={branch.id_branch}>
                             {branch.branch_name}
                           </SelectItem>
@@ -398,7 +370,7 @@ export const CustomerDialog = () => {
                       <Switch
                         checked={field.value}
                         onCheckedChange={field.onChange}
-                        disabled={isLoading}
+                        disabled={isSaving}
                       />
                     </FormControl>
                     <FormMessage />
@@ -406,8 +378,8 @@ export const CustomerDialog = () => {
                 )}
               />
               <DialogFooter>
-                <Button type="submit" disabled={isLoading || !form.formState.isValid}>
-                  {isLoading && (
+                <Button type="submit" disabled={isSaving || !form.formState.isValid}>
+                  {isSaving && (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   )}
                   Guardar cambios
@@ -419,5 +391,4 @@ export const CustomerDialog = () => {
       </DialogContent>
     </Dialog>
   )
-
 }

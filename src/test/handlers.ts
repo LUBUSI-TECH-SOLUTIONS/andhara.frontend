@@ -1,5 +1,5 @@
 import { http, HttpResponse, type HttpHandler } from "msw";
-import type { Customer, CustomerRequest } from "@/features/customer/types/customerTypes";
+import type { Customer, CustomerRequest, CustomerUpdate } from "@/features/customer";
 import type { PurchaseRequest } from "@/features/dashboard/types/purchaseTypes";
 import type { Product } from "@/features/products";
 import { CREDENTIALS, dateFromToday, db, findBranch } from "./db";
@@ -28,7 +28,21 @@ const invalid = (loc: (string | number)[], message: string) =>
 const numberParam = (params: URLSearchParams, name: string, fallback: number) =>
   params.has(name) ? Number(params.get(name)) : fallback;
 
-const toCustomer = (data: CustomerRequest, previous?: Customer): Customer => ({
+const findDiagnoses = (ids: CustomerRequest["customer_diagnosis"]) =>
+  db.diagnoses.filter((d) => (ids ?? []).some((item) => item === d.id_diagnosis));
+
+/** Los textos vacíos no se revisan aquí. */
+const customerError = ({ phone_number, customer_first_name, customer_last_name }: CustomerUpdate) => {
+  if (phone_number && phone_number.length !== 10) return invalid(["phone_number"], "Must have 10 characters");
+  if (customer_first_name && customer_first_name.length > 100) {
+    return invalid(["customer_first_name"], "Must have at most 100 characters");
+  }
+  if (customer_last_name && customer_last_name.length > 100) {
+    return invalid(["customer_last_name"], "Must have at most 100 characters");
+  }
+};
+
+const toCustomer = (data: CustomerRequest): Customer => ({
   customer_document: data.customer_document,
   document_type: data.document_type as Customer["document_type"],
   customer_first_name: data.customer_first_name,
@@ -36,12 +50,10 @@ const toCustomer = (data: CustomerRequest, previous?: Customer): Customer => ({
   phone_number: data.phone_number,
   email: data.email,
   home_address: data.home_address,
-  customer_diagnosis: db.diagnoses.filter((d) =>
-    (data.customer_diagnosis ?? []).some((item) => item === d.id_diagnosis),
-  ),
+  customer_diagnosis: findDiagnoses(data.customer_diagnosis),
   customer_state: data.customer_state,
   branch: findBranch(data.id_branch),
-  last_purchase: previous?.last_purchase ?? null,
+  last_purchase: null,
 });
 
 const purchasesOf = (customer: Customer) => {
@@ -89,7 +101,7 @@ const customerHandlers = [
     const limit = numberParam(params, "limit", 100);
 
     const found = db.customers.filter((c) => {
-      if (branch && c.branch.id_branch !== branch) return false;
+      if (branch && c.branch?.id_branch !== branch) return false;
       const fields = [c.customer_document, c.customer_first_name, c.customer_last_name];
       // Basta con que coincida una de las palabras
       return search.split(/\s+/).some((word) => fields.some((f) => f.toLowerCase().includes(word)));
@@ -103,6 +115,8 @@ const customerHandlers = [
   }),
   http.post("*/v1/customer/create-customer", async ({ request }) => {
     const data = (await request.json()) as CustomerRequest;
+    const error = data.phone_number ? customerError(data) : invalid(["phone_number"], "Must have 10 characters");
+    if (error) return error;
     if (db.customers.some((c) => c.customer_document === data.customer_document)) {
       return fail(400, "Error creating customer, please try again");
     }
@@ -113,7 +127,19 @@ const customerHandlers = [
   http.patch("*/v1/customer/update-customer/:document", async ({ params, request }) => {
     const index = db.customers.findIndex((c) => c.customer_document === params.document);
     if (index < 0) return fail(404, "Customer not found");
-    db.customers[index] = toCustomer((await request.json()) as CustomerRequest, db.customers[index]);
+    const changes = (await request.json()) as CustomerUpdate;
+    const error = customerError(changes);
+    if (error) return error;
+    const { id_branch, customer_diagnosis, ...fields } = changes;
+    const data = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== ""));
+    const previous = db.customers[index];
+    // Lo que no llega o es un texto vacío se conserva; los diagnósticos que llegan reemplazan la lista
+    db.customers[index] = {
+      ...previous,
+      ...data,
+      ...(id_branch && { branch: findBranch(id_branch) }),
+      ...(customer_diagnosis && { customer_diagnosis: findDiagnoses(customer_diagnosis) }),
+    };
     return HttpResponse.json(db.customers[index]);
   }),
   http.patch("*/v1/customer/toggle-customer/:document", ({ params, request }) => {
@@ -229,7 +255,7 @@ const serviceHandlers = [
       id_customer_service: service.id_customer_service,
       customer: {
         ...customer,
-        branch_name: customer.branch.branch_name,
+        branch_name: customer.branch?.branch_name,
         customer_full_name: service.customer_full_name,
       },
       purchase: {

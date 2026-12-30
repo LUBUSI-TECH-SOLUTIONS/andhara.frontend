@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import type { CustomerRequest, CustomerUpdate } from "@/features/customer";
 import type { PurchaseRequest } from "@/features/dashboard/types/purchaseTypes";
 import type { Product } from "@/features/products";
 import { db, IDS } from "./db";
@@ -92,4 +93,92 @@ test("rechaza una lista de stock vacía sin guardar nada", async () => {
   });
   expect(db.products[0].product_name).toBe("Crema Demo");
   expect(db.products[0].stock).toHaveLength(3);
+});
+
+const updateCustomer = async (changes: CustomerUpdate) => {
+  const response = await fetch("http://api.test/v1/customer/update-customer/900000001", {
+    method: "PATCH",
+    body: JSON.stringify(changes),
+  });
+  return { status: response.status, body: await response.json() };
+};
+
+test("al editar un cliente, lo que no llega se conserva", async () => {
+  const before = structuredClone(db.customers[0]);
+  const expected = { ...before, customer_first_name: "Anita" };
+
+  expect(await updateCustomer({ customer_first_name: "Anita" })).toEqual({ status: 200, body: expected });
+  expect(db.customers[0]).toEqual(expected);
+});
+
+test("al editar un cliente, los diagnósticos enviados reemplazan la lista", async () => {
+  const before = structuredClone(db.customers[0]);
+  const other = { ...db.diagnoses[0], id_diagnosis: "otro", diagnosis_name: "Otro Demo" };
+  db.diagnoses.push(other);
+
+  await updateCustomer({ customer_diagnosis: ["otro"] });
+
+  expect(db.customers[0]).toEqual({ ...before, customer_diagnosis: [other] });
+});
+
+test("al editar un cliente, un texto vacío conserva el valor anterior", async () => {
+  const before = structuredClone(db.customers[0]);
+  const { status } = await updateCustomer({ customer_first_name: "", phone_number: "", email: "", home_address: "" });
+
+  expect(status).toBe(200);
+  expect(db.customers[0]).toEqual(before);
+});
+
+const createCustomer = async (changes: Partial<CustomerRequest>) => {
+  const response = await fetch("http://api.test/v1/customer/create-customer", {
+    method: "POST",
+    body: JSON.stringify({
+      customer_document: "900000009",
+      document_type: "CC",
+      customer_first_name: "Nora",
+      customer_last_name: "Nueva",
+      phone_number: "3000000009",
+      email: "nora@demo.com",
+      home_address: "Calle Falsa 123",
+      customer_diagnosis: [IDS.diagnostico],
+      customer_state: true,
+      id_branch: IDS.bogota,
+      ...changes,
+    }),
+  });
+  return { status: response.status, body: await response.json() };
+};
+
+test.each([
+  ["un teléfono de 9 caracteres", "phone_number", "300000000"],
+  ["un teléfono de 11 caracteres", "phone_number", "30000000001"],
+  ["un nombre de 101", "customer_first_name", "a".repeat(101)],
+  ["un apellido de 101", "customer_last_name", "a".repeat(101)],
+])("crear o editar un cliente con %s responde 422 y no guarda", async (_caso, field, value) => {
+  const before = structuredClone(db.customers);
+
+  for (const send of [createCustomer, updateCustomer]) {
+    const { status, body } = await send({ [field]: value });
+    expect(status).toBe(422);
+    expect(body.detail[0].loc).toEqual(["body", field]);
+  }
+  expect(db.customers).toEqual(before);
+});
+
+test("crear un cliente sin teléfono responde 422 y no guarda", async () => {
+  expect((await createCustomer({ phone_number: "" })).status).toBe(422);
+  expect(db.customers).toHaveLength(3);
+});
+
+test("acepta un teléfono de 10 caracteres y nombres de 100", async () => {
+  const limits = {
+    phone_number: "3000000000",
+    customer_first_name: "a".repeat(100),
+    customer_last_name: "b".repeat(100),
+  };
+
+  expect((await createCustomer(limits)).status).toBe(200);
+  expect((await updateCustomer(limits)).status).toBe(200);
+  expect(db.customers[0]).toMatchObject(limits);
+  expect(db.customers[3]).toMatchObject(limits);
 });

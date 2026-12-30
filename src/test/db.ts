@@ -1,4 +1,4 @@
-import type { Customer, DiagnosisTypes } from "@/features/customer/types/customerTypes";
+import type { Customer, DiagnosisTypes } from "@/features/customer";
 import type { CustomerService, PurchaseRequest } from "@/features/dashboard/types/purchaseTypes";
 import type { SalesReport } from "@/features/dashboardDetail/types/incomesTypes";
 import type { Product } from "@/features/products";
@@ -115,7 +115,14 @@ const createDb = (): MockDb => {
         },
       }),
       customer("900000002", "Luis", "Ejemplo", IDS.valledupar),
-      customer("900000003", "Eva", "Inactiva", IDS.bogota, { customer_state: false }),
+      // Con datos pendientes, como los clientes antiguos
+      customer("900000003", "Eva", "Inactiva", IDS.bogota, {
+        customer_state: false,
+        phone_number: null,
+        email: null,
+        home_address: null,
+        customer_diagnosis: [],
+      }),
     ],
     products: [
       product(IDS.crema, "Crema Demo", 10000, 5),

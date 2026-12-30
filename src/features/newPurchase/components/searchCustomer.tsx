@@ -1,6 +1,5 @@
 import { useState } from "react"
-import type { Customer } from "@/features/customer/types/customerTypes"
-import { useCustomerSearch } from "@/features/newPurchase/hooks/useCustomerSearch"
+import { useCustomerSearch, type Customer } from "@/features/customer"
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from "@/components/ui/command"
 import { Input } from "@/components/ui/input"
 import { FormControl } from "@/components/ui/form"
@@ -78,7 +77,7 @@ export function SearchCustomer({
                         </div>
                         <Separator orientation="vertical" className="mx-2" />
                         <div className="ml-auto text-xs text-muted-foreground space-x-2">
-                          <span>{customer.branch.branch_name}</span>
+                          <span>{customer.branch?.branch_name}</span>
                           {customer.customer_state === false ? (
                             <Badge variant="destructive">
                               Inactivo

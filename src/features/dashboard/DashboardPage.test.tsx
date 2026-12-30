@@ -128,7 +128,7 @@ test.each([
   expect(screen.getByLabelText("Comentario")).toHaveValue("Confirmar la entrega");
 });
 
-test("los diagnósticos se piden una vez y con sesión", async () => {
+test("los diagnósticos se piden al abrir el diálogo, una sola vez", async () => {
   let requests = 0;
   // Sin respuesta propia: contesta la API simulada
   server.use(
@@ -136,24 +136,26 @@ test("los diagnósticos se piden una vez y con sesión", async () => {
       requests++;
     }),
   );
-  const { user, router } = renderApp("/login", { token: null });
-  await user.type(screen.getByPlaceholderText("Correo"), CREDENTIALS.email);
-  await user.type(screen.getByPlaceholderText("Contraseña"), CREDENTIALS.password);
+  const { user, router } = renderApp("/dashboard");
+  expect(await screen.findByRole("cell", { name: /Ana Prueba/ })).toBeInTheDocument();
   expect(requests).toBe(0);
 
-  await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
-  expect(await screen.findByRole("cell", { name: /Ana Prueba/ })).toBeInTheDocument();
+  const openAndClose = async () => {
+    await user.click(screen.getByRole("button", { name: "Nuevo cliente" }));
+    await user.click(await screen.findByRole("button", { name: "Agregar Diagnóstico" }));
+    await user.click(screen.getByLabelText("Diagnostico 1"));
+    await user.click(await screen.findByRole("option", { name: "Diagnóstico Demo" }));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  };
+  await openAndClose();
+  await openAndClose();
   expect(requests).toBe(1);
 
-  await user.click(screen.getByRole("button", { name: "Nuevo cliente" }));
-  await screen.findByRole("dialog");
-  await user.keyboard("{Escape}");
-  expect(requests).toBe(1);
-
+  // Tampoco se piden otra vez desde Clientes
   await act(() => router.navigate("/clientes"));
   expect(await screen.findByText("900000001")).toBeInTheDocument();
-  await act(() => router.navigate("/dashboard"));
-  expect(await screen.findByRole("cell", { name: /Ana Prueba/ })).toBeInTheDocument();
+  await openAndClose();
   expect(requests).toBe(1);
 });
 
@@ -166,14 +168,40 @@ test("Nuevo cliente abre un solo diálogo", async () => {
   expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
 });
 
-test("si los diagnósticos no cargaron, abrir el diálogo los pide de nuevo", async () => {
+test("si fallan los diagnósticos, el diálogo dice el motivo y permite reintentar", async () => {
   server.use(
     http.get("*/v2/diagnoses/list-all", () => HttpResponse.json({ detail: "400: Sin lista" }, { status: 400 }), {
       once: true,
     }),
   );
   const { user } = renderApp("/dashboard");
-  await expectToasts("El servidor rechazó la operación: Sin lista");
+  await user.click(await screen.findByRole("button", { name: "Nuevo cliente" }));
+  const dialog = await screen.findByRole("dialog");
+  await user.type(within(dialog).getByLabelText("Nombre"), "Nora");
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "El servidor rechazó la operación: Sin lista",
+  );
+  expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(0);
+
+  await user.click(within(dialog).getByRole("button", { name: "Reintentar" }));
+  await waitFor(() => expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument());
+  // Reintentar no envía el formulario ni borra lo escrito
+  expect(within(dialog).getByLabelText("Nombre")).toHaveValue("Nora");
+  expect(screen.queryByText("El documento es requerido")).not.toBeInTheDocument();
+  await user.click(within(dialog).getByRole("button", { name: "Agregar Diagnóstico" }));
+  await user.click(screen.getByLabelText("Diagnostico 1"));
+
+  await user.click(await screen.findByRole("option", { name: "Diagnóstico Demo" }));
+  expect(screen.getByLabelText("Diagnostico 1")).toHaveTextContent("Diagnóstico Demo");
+});
+
+test("si fallaron los diagnósticos, volver a abrir el diálogo los pide de nuevo", async () => {
+  server.use(http.get("*/v2/diagnoses/list-all", () => HttpResponse.error(), { once: true }));
+  const { user } = renderApp("/dashboard");
+  await user.click(await screen.findByRole("button", { name: "Nuevo cliente" }));
+  await within(await screen.findByRole("dialog")).findByRole("alert");
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
   await user.click(screen.getByRole("button", { name: "Nuevo cliente" }));
   await user.click(await screen.findByRole("button", { name: "Agregar Diagnóstico" }));
@@ -181,9 +209,10 @@ test("si los diagnósticos no cargaron, abrir el diálogo los pide de nuevo", as
 
   await user.click(await screen.findByRole("option", { name: "Diagnóstico Demo" }));
   expect(screen.getByLabelText("Diagnostico 1")).toHaveTextContent("Diagnóstico Demo");
+  expect(screen.queryByText("No se pudo conectar con el servidor")).not.toBeInTheDocument();
 });
 
-test("abrir el diálogo mientras cargan los diagnósticos no los pide otra vez", async () => {
+test("reabrir el diálogo mientras cargan los diagnósticos no los pide otra vez", async () => {
   let requests = 0;
   server.use(
     http.get("*/v2/diagnoses/list-all", () => {
@@ -194,6 +223,11 @@ test("abrir el diálogo mientras cargan los diagnósticos no los pide otra vez",
   const { user } = renderApp("/dashboard");
 
   await user.click(await screen.findByRole("button", { name: "Nuevo cliente" }));
+  await screen.findByRole("dialog");
+  await waitFor(() => expect(requests).toBe(1));
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await user.click(screen.getByRole("button", { name: "Nuevo cliente" }));
   await user.click(await screen.findByRole("button", { name: "Agregar Diagnóstico" }));
 
   expect(requests).toBe(1);
@@ -215,4 +249,18 @@ test.each([
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(await screen.findByRole("cell", { name: /Ana Prueba/ })).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Ana Prueba" })).not.toBeInTheDocument();
+});
+
+test("si la sesión termina con un cliente nuevo abierto, el diálogo no reaparece al volver a entrar", async () => {
+  const { user } = renderApp("/dashboard");
+  await user.click(await screen.findByRole("button", { name: "Nuevo cliente" }));
+  await screen.findByRole("dialog");
+
+  await act(async () => useAuthStore.getState().logout());
+  await user.type(await screen.findByPlaceholderText("Correo"), CREDENTIALS.email);
+  await user.type(screen.getByPlaceholderText("Contraseña"), CREDENTIALS.password);
+  await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
+
+  expect(await screen.findByRole("cell", { name: /Ana Prueba/ })).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });

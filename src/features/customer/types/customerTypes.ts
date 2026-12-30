@@ -1,13 +1,4 @@
-import { DocumentType } from "@/shared/static";
-
-export interface Branch {
-  id_branch: string;
-  branch_name: string;
-  manager_name: string;
-  branch_address: string;
-  city_name: string;
-  department_name: string;
-}
+import type { Branch, DocumentType } from "@/shared/static";
 
 interface Product {
   id_product: string;
@@ -31,12 +22,12 @@ export interface Customer {
   document_type: DocumentType;
   customer_first_name: string;
   customer_last_name: string;
-  phone_number: string;
-  email: string;
-  home_address: string;
+  phone_number: string | null;
+  email: string | null;
+  home_address: string | null;
   customer_diagnosis?: DiagnosisTypes[] | null;
   customer_state: boolean;
-  branch: Branch;
+  branch: Branch | null;
   last_purchase: Purchase | null
 }
 
@@ -52,6 +43,9 @@ export interface CustomerRequest{
   customer_state: boolean;
   id_branch: string | null;
 }
+
+/** Cambios de un cliente existente; el documento lo identifica y no se edita. */
+export type CustomerUpdate = Partial<Omit<CustomerRequest, "customer_document" | "document_type">>
 
 export interface CustomerByDocument{
   customer_document: string;
@@ -71,21 +65,6 @@ export interface CustomerByDocument{
 export interface CustomerPurchase {
   historical_purchases: number;
   purchases: Purchase[];
-}
-
-
-export interface CustomerTableFilters {
-  customer_document: string | null;
-  customer_name: string | null;
-  customer_email: string | null;
-  customer_phone: string | null;
-  customer_address: string | null;
-  branch: Branch | null;
-  customer_state: boolean | null;
-  minPurchase: number | null;
-  maxPurchase: number | null;
-  minDuration: number | null;
-  maxDuration: number | null;
 }
 
 export interface DiagnosisTypes {
