@@ -7,7 +7,7 @@ import { useAuthStore } from "@/app/stores/authStore";
 import { usePurchaseStore } from "@/app/stores/purchaseStore";
 import { customerApi } from "@/features/customer/api/customerApi";
 import { formaterDate } from "@/lib/utils";
-import { CREDENTIALS, db, IDS } from "@/test/db";
+import { CREDENTIALS, db, findBranch, IDS } from "@/test/db";
 import { expectToasts } from "@/test/expectToasts";
 import { renderApp } from "@/test/renderApp";
 import { server } from "@/test/server";
@@ -1021,4 +1021,49 @@ test("mientras se guarda no se puede escribir; si falla, se conserva lo escrito"
   });
   expect(screen.getByLabelText("Nombre")).toHaveValue("Anita");
   expect(screen.getByLabelText("Apellido")).toHaveValue("Prueba");
+});
+
+test("al editar un cliente sin sede, dice desde el principio que falta", async () => {
+  db.customers[0].branch = null;
+  const updates = spyUpdates();
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await editCustomer(user, "900000001");
+
+  expect(await screen.findByText("La sucursal es requerida")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeDisabled();
+
+  await pick(user, "Sucursal", "Sede Bogota");
+  await waitFor(() => expect(screen.queryByText("La sucursal es requerida")).not.toBeInTheDocument());
+  await save(user);
+
+  await expectToasts("Cliente actualizado correctamente");
+  expect(updates.mock.calls).toEqual([["900000001", { id_branch: IDS.bogota }]]);
+});
+
+test("corrige el nombre de un cliente cuya sede no está en la lista, sin cambiarla", async () => {
+  const branch = { ...findBranch(IDS.bogota), id_branch: "sede-retirada", branch_name: "Sede Retirada" };
+  db.customers[0].branch = branch;
+  const updates = spyUpdates();
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await editCustomer(user, "900000001");
+  expect(screen.getByLabelText("Sucursal")).toHaveTextContent("Sede Retirada");
+  await user.clear(screen.getByLabelText("Nombre"));
+  await user.type(screen.getByLabelText("Nombre"), "Anita");
+
+  await save(user);
+
+  await expectToasts("Cliente actualizado correctamente");
+  expect(updates.mock.calls).toEqual([["900000001", { customer_first_name: "Anita" }]]);
+  expect(db.customers[0].branch).toEqual(branch);
+});
+
+test("al crear no muestra errores antes de escribir", async () => {
+  const { user } = renderApp("/clientes");
+  await waitForCustomers();
+  await user.click(screen.getByRole("button", { name: "Nuevo cliente" }));
+  await screen.findByRole("dialog", { name: "Crear Cliente" });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeDisabled());
+  expect(screen.queryByText(/es requerid[oa]/)).not.toBeInTheDocument();
 });

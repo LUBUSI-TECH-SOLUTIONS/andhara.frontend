@@ -56,6 +56,13 @@ const textRules: Record<TextField, z.ZodType<string>> = {
       }),
 };
 
+const branchRule = z.enum(branchesStatic.map((branch) => branch.id_branch) as [string, ...string[]], {
+  errorMap: () => ({ message: 'La sucursal es requerida' }),
+})
+  .refine((id_branch) => id_branch.length >= 2, {
+    message: 'La sucursal debe tener al menos 2 caracteres',
+  });
+
 /**
  * `original` es el cliente que llenó el formulario; `null` para crear.
  * Al editar, lo que no cambió siempre se acepta: un dato antiguo o pendiente no debe impedir
@@ -84,13 +91,11 @@ export const customerSchema = (original: Customer | null) => {
       : diagnoses.min(1, { message: 'Al menos un diagnóstico es requerido' }),
     home_address: text('home_address'),
     customer_state: z.boolean().default(true).optional(),
-    id_branch:
-      z.enum(branchesStatic.map((branch) => branch.id_branch) as [string, ...string[]], {
-        errorMap: () => ({ message: 'La sucursal es requerida' }),
-      })
-        .refine((id_branch) => id_branch.length >= 2, {
-          message: 'La sucursal debe tener al menos 2 caracteres',
-        }),
+    // Si no tenía sede, hay que elegirla
+    id_branch: z.string().superRefine((value, ctx) => {
+      if (value && value === original?.branch?.id_branch) return;
+      branchRule.safeParse(value).error?.issues.forEach((issue) => ctx.addIssue(issue));
+    }),
   });
 };
 

@@ -28,7 +28,7 @@ const formOf = (customer: Customer): CustomerFormValue => ({
   home_address: customer.home_address ?? "",
   customer_diagnosis: customer.customer_diagnosis?.map((d) => d.id_diagnosis) ?? [],
   customer_state: customer.customer_state,
-  id_branch: customer.branch.id_branch,
+  id_branch: customer.branch?.id_branch ?? "",
 });
 
 /** El primer mensaje de cada campo, que es el que muestra el formulario. `{}` si es válido. */
@@ -172,4 +172,21 @@ test.each([
       expect(toUpdatePayload(parsed.data, original)).toEqual(changed ? { [field]: text.trim() } : {});
     }
   }
+});
+
+describe("sede al editar", () => {
+  const retired = () => ({ ...ana(), branch: { ...ana().branch!, id_branch: "sede-retirada" } });
+
+  test("se acepta la que ya tenía, aunque no esté en la lista", () => {
+    expect(editErrors(retired())).toEqual({});
+  });
+
+  test("no se acepta otra que no esté en la lista", () => {
+    expect(editErrors(retired(), { id_branch: "otra" })).toEqual({ id_branch: "La sucursal es requerida" });
+    expect(editErrors(ana(), { id_branch: "sede-retirada" })).toEqual({ id_branch: "La sucursal es requerida" });
+  });
+
+  test("es obligatoria si no tenía", () => {
+    expect(editErrors({ ...ana(), branch: null })).toEqual({ id_branch: "La sucursal es requerida" });
+  });
 });

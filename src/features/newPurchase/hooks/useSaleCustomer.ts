@@ -3,11 +3,16 @@ import { useNavigate, useParams } from "react-router-dom"
 import { toast } from "sonner"
 import { seedCustomer, useCustomerByDocument, type Customer, type Visit } from "@/features/customer"
 
-/** Lo llena PurchasePage. Si cada pestaña consultara, al abrirse vería la venta sin cliente. */
-export const SaleCustomerContext = createContext<Customer | null>(null)
+/** Cliente al que se le puede vender: activo y con sede, porque el stock y la venta son de una sede. */
+export type SaleCustomer = Customer & { branch: NonNullable<Customer["branch"]> }
 
-/** Cliente de la venta: el de la URL, solo si ya se consultó y está activo. */
-export const useSaleCustomer = (): Customer | null => useContext(SaleCustomerContext)
+const canBuy = (customer: Customer): customer is SaleCustomer => customer.customer_state && !!customer.branch
+
+/** Lo llena PurchasePage. Si cada pestaña consultara, al abrirse vería la venta sin cliente. */
+export const SaleCustomerContext = createContext<SaleCustomer | null>(null)
+
+/** Cliente de la venta: el de la URL, solo si ya se consultó y se le puede vender. */
+export const useSaleCustomer = (): SaleCustomer | null => useContext(SaleCustomerContext)
 
 /** Consulta al cliente de la URL y avisa si no se le puede vender. Solo para PurchasePage. */
 export const useUrlCustomer = () => {
@@ -31,6 +36,8 @@ export const useUrlCustomer = () => {
       toast.error(`No se encontró un cliente con el documento ${urlDocument}`)
     } else if (customer?.customer_state === false) {
       toast.error("El cliente está inactivo y no se le puede registrar una venta")
+    } else if (customer && !customer.branch) {
+      toast.error("El cliente no tiene sede. Asígnale una en Clientes para registrar la venta")
     }
   }, [customer, urlDocument])
 
@@ -44,6 +51,6 @@ export const useUrlCustomer = () => {
     navigate(`/nueva-compra/${encodeURIComponent(chosen.customer_document)}`, { replace: true })
   }
 
-  const saleCustomer = customer?.customer_state === true ? customer : null
+  const saleCustomer = customer && canBuy(customer) ? customer : null
   return { saleCustomer, chooseCustomer }
 }

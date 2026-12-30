@@ -101,7 +101,7 @@ const customerHandlers = [
     const limit = numberParam(params, "limit", 100);
 
     const found = db.customers.filter((c) => {
-      if (branch && c.branch.id_branch !== branch) return false;
+      if (branch && c.branch?.id_branch !== branch) return false;
       const fields = [c.customer_document, c.customer_first_name, c.customer_last_name];
       // Basta con que coincida una de las palabras
       return search.split(/\s+/).some((word) => fields.some((f) => f.toLowerCase().includes(word)));
@@ -255,7 +255,7 @@ const serviceHandlers = [
       id_customer_service: service.id_customer_service,
       customer: {
         ...customer,
-        branch_name: customer.branch.branch_name,
+        branch_name: customer.branch?.branch_name,
         customer_full_name: service.customer_full_name,
       },
       purchase: {

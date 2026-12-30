@@ -27,7 +27,7 @@ export interface Customer {
   home_address: string | null;
   customer_diagnosis?: DiagnosisTypes[] | null;
   customer_state: boolean;
-  branch: Branch;
+  branch: Branch | null;
   last_purchase: Purchase | null
 }
 

@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { branchesStatic, typesDocument } from "@/shared/static"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -46,6 +46,12 @@ const getDiagnosisOptions = (general: DiagnosisTypes[], customer: Customer | nul
   return [...options.values()]
 }
 
+/** Las sedes de siempre más la que el cliente ya tiene, que puede no estar entre ellas. */
+const getBranchOptions = (customer: Customer | null) => {
+  const own = customer?.branch
+  return !own || branchesStatic.some((b) => b.id_branch === own.id_branch) ? branchesStatic : [...branchesStatic, own]
+}
+
 /** Cada apertura debe ser una instancia nueva (`key`): los valores iniciales se leen al montar. */
 export const CustomerDialog = ({ customer, open, onClose }: CustomerDialogProps) => {
   const isEditing = !!customer
@@ -64,6 +70,13 @@ export const CustomerDialog = ({ customer, open, onClose }: CustomerDialogProps)
     mode: "onChange",
     defaultValues: getDefaultValues(customer),
   })
+
+  // Sin sede no se puede guardar: se dice al abrir, antes de que la persona cambie algo
+  const lacksBranch = isEditing && !customer.branch
+  const { trigger } = form
+  useEffect(() => {
+    if (open && lacksBranch) void trigger("id_branch")
+  }, [open, lacksBranch, trigger])
 
   const selectedDiagnoses = form.watch("customer_diagnosis")
 
@@ -329,7 +342,7 @@ export const CustomerDialog = ({ customer, open, onClose }: CustomerDialogProps)
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {branchesStatic.map((branch) => (
+                        {getBranchOptions(customer).map((branch) => (
                           <SelectItem key={branch.id_branch} value={branch.id_branch}>
                             {branch.branch_name}
                           </SelectItem>
