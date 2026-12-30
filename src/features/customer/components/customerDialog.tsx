@@ -92,10 +92,10 @@ export const CustomerDialog = () => {
         document_type: editedCustomer.document_type,
         customer_first_name: editedCustomer.customer_first_name,
         customer_last_name: editedCustomer.customer_last_name,
-        phone_number: editedCustomer.phone_number,
-        email: editedCustomer.email,
+        phone_number: editedCustomer.phone_number ?? "",
+        email: editedCustomer.email ?? "",
         customer_diagnosis: editedCustomer.customer_diagnosis?.map(d => String(d.id_diagnosis)) ?? [],
-        home_address: editedCustomer.home_address,
+        home_address: editedCustomer.home_address ?? "",
         customer_state: editedCustomer.customer_state,
         id_branch:
           typeof editedCustomer.branch ===

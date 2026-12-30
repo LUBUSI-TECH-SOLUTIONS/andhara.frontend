@@ -1,5 +1,5 @@
 import { http, HttpResponse, type HttpHandler } from "msw";
-import type { Customer, CustomerRequest } from "@/features/customer/types/customerTypes";
+import type { Customer, CustomerRequest, CustomerUpdate } from "@/features/customer/types/customerTypes";
 import type { PurchaseRequest } from "@/features/dashboard/types/purchaseTypes";
 import type { Product } from "@/features/products";
 import { CREDENTIALS, dateFromToday, db, findBranch } from "./db";
@@ -28,7 +28,10 @@ const invalid = (loc: (string | number)[], message: string) =>
 const numberParam = (params: URLSearchParams, name: string, fallback: number) =>
   params.has(name) ? Number(params.get(name)) : fallback;
 
-const toCustomer = (data: CustomerRequest, previous?: Customer): Customer => ({
+const findDiagnoses = (ids: CustomerRequest["customer_diagnosis"]) =>
+  db.diagnoses.filter((d) => (ids ?? []).some((item) => item === d.id_diagnosis));
+
+const toCustomer = (data: CustomerRequest): Customer => ({
   customer_document: data.customer_document,
   document_type: data.document_type as Customer["document_type"],
   customer_first_name: data.customer_first_name,
@@ -36,12 +39,10 @@ const toCustomer = (data: CustomerRequest, previous?: Customer): Customer => ({
   phone_number: data.phone_number,
   email: data.email,
   home_address: data.home_address,
-  customer_diagnosis: db.diagnoses.filter((d) =>
-    (data.customer_diagnosis ?? []).some((item) => item === d.id_diagnosis),
-  ),
+  customer_diagnosis: findDiagnoses(data.customer_diagnosis),
   customer_state: data.customer_state,
   branch: findBranch(data.id_branch),
-  last_purchase: previous?.last_purchase ?? null,
+  last_purchase: null,
 });
 
 const purchasesOf = (customer: Customer) => {
@@ -113,7 +114,15 @@ const customerHandlers = [
   http.patch("*/v1/customer/update-customer/:document", async ({ params, request }) => {
     const index = db.customers.findIndex((c) => c.customer_document === params.document);
     if (index < 0) return fail(404, "Customer not found");
-    db.customers[index] = toCustomer((await request.json()) as CustomerRequest, db.customers[index]);
+    const { id_branch, customer_diagnosis, ...data } = (await request.json()) as CustomerUpdate;
+    const previous = db.customers[index];
+    // Lo que no llega se conserva; los diagnósticos que llegan reemplazan la lista
+    db.customers[index] = {
+      ...previous,
+      ...data,
+      ...(id_branch && { branch: findBranch(id_branch) }),
+      ...(customer_diagnosis && { customer_diagnosis: findDiagnoses(customer_diagnosis) }),
+    };
     return HttpResponse.json(db.customers[index]);
   }),
   http.patch("*/v1/customer/toggle-customer/:document", ({ params, request }) => {

@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import type { CustomerUpdate } from "@/features/customer/types/customerTypes";
 import type { PurchaseRequest } from "@/features/dashboard/types/purchaseTypes";
 import type { Product } from "@/features/products";
 import { db, IDS } from "./db";
@@ -92,4 +93,30 @@ test("rechaza una lista de stock vacía sin guardar nada", async () => {
   });
   expect(db.products[0].product_name).toBe("Crema Demo");
   expect(db.products[0].stock).toHaveLength(3);
+});
+
+const updateCustomer = async (changes: CustomerUpdate) => {
+  const response = await fetch("http://api.test/v1/customer/update-customer/900000003", {
+    method: "PATCH",
+    body: JSON.stringify(changes),
+  });
+  return { status: response.status, body: await response.json() };
+};
+
+test("al editar un cliente, lo que no llega se conserva", async () => {
+  const before = structuredClone(db.customers[2]);
+  const expected = { ...before, customer_first_name: "Evita" };
+
+  expect(await updateCustomer({ customer_first_name: "Evita" })).toEqual({ status: 200, body: expected });
+  expect(db.customers[2]).toEqual(expected);
+});
+
+test("al editar un cliente, los diagnósticos enviados reemplazan la lista", async () => {
+  const before = structuredClone(db.customers[2]);
+  const other = { ...db.diagnoses[0], id_diagnosis: "otro", diagnosis_name: "Otro Demo" };
+  db.diagnoses.push(other);
+
+  await updateCustomer({ customer_diagnosis: ["otro"] });
+
+  expect(db.customers[2]).toEqual({ ...before, customer_diagnosis: [other] });
 });

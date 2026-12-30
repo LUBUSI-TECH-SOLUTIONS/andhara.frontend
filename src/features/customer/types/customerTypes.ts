@@ -31,9 +31,9 @@ export interface Customer {
   document_type: DocumentType;
   customer_first_name: string;
   customer_last_name: string;
-  phone_number: string;
-  email: string;
-  home_address: string;
+  phone_number: string | null;
+  email: string | null;
+  home_address: string | null;
   customer_diagnosis?: DiagnosisTypes[] | null;
   customer_state: boolean;
   branch: Branch;
