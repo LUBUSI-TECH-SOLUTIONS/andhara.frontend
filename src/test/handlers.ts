@@ -1,5 +1,5 @@
 import { http, HttpResponse, type HttpHandler } from "msw";
-import type { Customer, CustomerRequest, CustomerUpdate } from "@/features/customer/types/customerTypes";
+import type { Customer, CustomerRequest, CustomerUpdate } from "@/features/customer";
 import type { PurchaseRequest } from "@/features/dashboard/types/purchaseTypes";
 import type { Product } from "@/features/products";
 import { CREDENTIALS, dateFromToday, db, findBranch } from "./db";

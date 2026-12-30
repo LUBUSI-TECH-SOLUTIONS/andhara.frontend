@@ -1,13 +1,4 @@
-import { DocumentType } from "@/shared/static";
-
-export interface Branch {
-  id_branch: string;
-  branch_name: string;
-  manager_name: string;
-  branch_address: string;
-  city_name: string;
-  department_name: string;
-}
+import type { Branch, DocumentType } from "@/shared/static";
 
 interface Product {
   id_product: string;

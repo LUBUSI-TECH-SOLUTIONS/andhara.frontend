@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { CustomerUpdate } from "@/features/customer/types/customerTypes";
+import type { CustomerUpdate } from "@/features/customer";
 import type { PurchaseRequest } from "@/features/dashboard/types/purchaseTypes";
 import type { Product } from "@/features/products";
 import { db, IDS } from "./db";

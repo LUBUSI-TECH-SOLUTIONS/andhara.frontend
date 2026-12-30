@@ -11,7 +11,7 @@ export {
 export type { Visit } from "@/features/customer/api/useFreshQuery"
 export type {
   Customer,
-  CustomerPurchase,
   CustomerRequest,
+  CustomerUpdate,
   DiagnosisTypes,
 } from "@/features/customer/types/customerTypes"

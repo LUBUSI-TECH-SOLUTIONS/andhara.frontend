@@ -1,5 +1,5 @@
 import { create } from "zustand"
-import type { Branch } from "@/features/customer/types/customerTypes"
+import type { Branch } from "@/shared/static"
 
 export interface CustomerView {
   search: string

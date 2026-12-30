@@ -1,4 +1,4 @@
-import type { Customer, DiagnosisTypes } from "@/features/customer/types/customerTypes";
+import type { Customer, DiagnosisTypes } from "@/features/customer";
 import type { CustomerService, PurchaseRequest } from "@/features/dashboard/types/purchaseTypes";
 import type { SalesReport } from "@/features/dashboardDetail/types/incomesTypes";
 import type { Product } from "@/features/products";

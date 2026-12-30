@@ -18,7 +18,7 @@ React 19, TypeScript, Vite, Tailwind 4 con shadcn, Zustand, TanStack Query, Reac
 |---|---|
 | `npm run dev:mock` | Modo normal de desarrollo: API simulada con datos ficticios |
 | `npm run dev` | Usa la API de `VITE_API_URL_PROD`. Solo para consultar |
-| `npm test` | Todas las pruebas. Un archivo: `npm test -- customerPage` |
+| `npm test` | Todas las pruebas. Un archivo: `npm test -- CustomersPage` |
 | `npm run lint` | ESLint. Los errores bloquean; los avisos existentes, no |
 | `npm run typecheck` | Tipos |
 | `npm run build` | Tipos y build |
@@ -28,7 +28,7 @@ Solo npm. No agregues otro gestor de paquetes ni otro lockfile.
 ## Arquitectura
 
 ### Actual
-Productos está migrado y es el modelo. Los demás módulos siguen en `src/app/stores`.
+Productos y Clientes están migrados y son el modelo. Los demás módulos siguen en `src/app/stores`.
 - `src/features/<modulo>`: pantallas, componentes, esquemas, tipos y llamadas HTTP de cada módulo.
 - `src/app/stores`: los stores de Zustand de los módulos sin migrar, con los datos de la API y el estado de pantalla mezclados.
 - `src/app/queryClient.ts`: configuración de TanStack Query.
@@ -73,7 +73,7 @@ Al escribir (`api/queries.ts`):
 - Invalida en `onSettled`, también si falla, sin devolver la promesa.
 - Comparten `mutationKey`; con `useIsMutating`, las acciones de fila se deshabilitan mientras se guarda (`components/productActions.tsx`).
 - El stock cambia con las ventas: al editar, envía solo las sedes que la persona cambió (`toUpdatePayload` en `utils/productPayload.ts`).
-- `setQueryData` con una sola clave sirve porque Productos tiene una lista sin filtros en el servidor. Un módulo paginado o con búsqueda en la API, como Clientes, tiene una clave por consulta y necesita `setQueriesData`.
+- `setQueryData` con una sola clave sirve porque Productos tiene una lista sin filtros en el servidor. Si la API pagina o busca, mira abajo.
 - Si otro módulo cambia estos datos, como una venta cambia el stock, debe refrescarlos (`refreshProducts`).
 
 En la pantalla:
@@ -82,6 +82,14 @@ En la pantalla:
 - Los menús que abren diálogos usan `modal={false}`; si no, la página queda sin responder al cerrarlos.
 - `networkMode: "always"` (`src/app/queryClient.ts`): sin red, falla y avisa, en vez de enviarse solo al volver la conexión.
 - `gcTime: Infinity` en `useProducts` es porque el carrito necesita los precios: no lo copies sin un motivo así.
+
+### Con páginas o búsqueda en la API: copia `src/features/customer`
+
+- Para mostrar datos que se pueden editar o vender, lee con `useFreshQuery` (`api/useFreshQuery.ts`): solo entrega lo recibido desde que se entró o se cambió de clave. No uses `isFetchedAfterMount`: también es verdadero tras un fallo y mostraría datos viejos.
+- Cada consulta tiene su clave. Lo confirmado al editar o cambiar el estado se reemplaza en todas las que lo guardan (listas, búsquedas y por documento), conservando la fecha de cada una (`saveConfirmed` en `api/queries.ts`).
+- Al editar, envía solo lo que cambió la persona (`toUpdatePayload` en `utils/customerPayload.ts`).
+- `store.ts` es solo para lo que se conserva entre pantallas (búsqueda, sede y página), y se borra al cerrar sesión (`resetCustomerView` en `src/app/layout/MainLayout.tsx`).
+- Una consulta por pantalla, repartida por contexto: en la venta, `PurchasePage` consulta al cliente y las pestañas lo leen con `useSaleCustomer` (`src/features/newPurchase/hooks/useSaleCustomer.ts`).
 
 ## Reglas del negocio
 

@@ -5,7 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 
 // Al migrar un módulo, agrega aquí el nombre de su carpeta
-const migratedModules = ['products']
+const migratedModules = ['products', 'customer']
 
 const restrictInternals = (modules) => ({
   'no-restricted-imports': [
