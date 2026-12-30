@@ -6,7 +6,13 @@ import { Badge } from "@/components/ui/badge"
 import { CustomerActions, CustomerDataAction } from "@/features/customer/components/customerActions"
 import { CustomerDiagnosis } from "./customerDiagnosis"
 
-export const getColumns = (): ColumnDef<Customer>[] => {
+interface ColumnOptions {
+  onEdit: (customer: Customer) => void
+  onToggle: (customer: Customer) => void
+  onHistory: (customer: Customer) => void
+}
+
+export const getColumns = ({ onEdit, onToggle, onHistory }: ColumnOptions): ColumnDef<Customer>[] => {
   return [
     {
       id: "branch_name",
@@ -23,7 +29,7 @@ export const getColumns = (): ColumnDef<Customer>[] => {
       accessorFn: (row) => row.last_purchase?.next_purchase_date,
       header: "Última compra",
       cell: ({ row }) => (
-        <CustomerDataAction row={row} />
+        <CustomerDataAction customer={row.original} onHistory={onHistory} />
       )
     },
     {
@@ -168,7 +174,7 @@ export const getColumns = (): ColumnDef<Customer>[] => {
       header: "Acciones",
       cell: ({ row }) => (
         <div className="sticky right-0 bg-background">
-          <CustomerActions row={row} />
+          <CustomerActions customer={row.original} onEdit={onEdit} onToggle={onToggle} />
         </div>
       ),
       size: 100,

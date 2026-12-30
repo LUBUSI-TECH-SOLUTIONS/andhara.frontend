@@ -1,4 +1,4 @@
-import { useCustomerStore } from "@/app/stores/customers/customerStore";
+import { useState } from "react";
 import { customerManagementStore } from "@/app/stores/customerManagementStore";
 import { Button } from "@/components/ui/button";
 import {
@@ -9,6 +9,7 @@ import {
   CardTitle
 } from "@/components/ui/card";
 import { Plus, ShoppingCart } from "lucide-react";
+import { CustomerDialog } from "@/features/customer";
 import { ServiceTable } from "@/features/dashboard/components/serviceTable";
 import { ServiceDetails } from "@/features/dashboard/components/serviceTable/serviceDetails";
 import { SkeletonServiceTable } from "@/features/dashboard/components/serviceTable/skeleton";
@@ -17,7 +18,8 @@ import { useNavigate } from "react-router-dom";
 
 const DashboardPage = () => {
   const { selectedService, isLoading } = customerManagementStore();
-  const { openNewDialog } = useCustomerStore();
+  // Un id nuevo por apertura, usado como `key`: el formulario siempre empieza vacío
+  const [newCustomer, setNewCustomer] = useState({ id: 0, open: false });
   const navigate = useNavigate();
 
   return (
@@ -42,7 +44,7 @@ const DashboardPage = () => {
             Nueva Venta
           </Button>
 
-          <Button variant="outline" onClick={openNewDialog}>
+          <Button variant="outline" onClick={() => setNewCustomer(({ id }) => ({ id: id + 1, open: true }))}>
             <Plus className="mr-2 h-4 w-4" />
             Nuevo cliente
           </Button>
@@ -51,6 +53,12 @@ const DashboardPage = () => {
         {
           selectedService.id_customer_service && <ManagementDialog />
         }
+        <CustomerDialog
+          key={newCustomer.id}
+          customer={null}
+          open={newCustomer.open}
+          onClose={() => setNewCustomer((current) => ({ ...current, open: false }))}
+        />
       </CardContent>
     </Card>
   );

@@ -1,4 +1,11 @@
-import { Branch } from "@/features/customer/types/customerTypes";
+export interface Branch {
+  id_branch: string;
+  branch_name: string;
+  manager_name: string;
+  branch_address: string;
+  city_name: string;
+  department_name: string;
+}
 
 export interface Department {
   id_departament: string;

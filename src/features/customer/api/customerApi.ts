@@ -37,12 +37,14 @@ export const customerApi = {
   },
 
   update: async (document: string, changes: CustomerUpdate): Promise<Customer> => {
-    const response = await apiClient.patch<Customer>(`/v1/customer/update-customer/${document}`, changes)
+    const response = await apiClient.patch<Customer>(`/v1/customer/update-customer/${encodeURIComponent(document)}`, changes)
     return response.data
   },
 
   setActive: async (document: string, active: boolean): Promise<Customer> => {
-    const response = await apiClient.patch<Customer>(`/v1/customer/toggle-customer/${document}?activate=${active}`)
+    const response = await apiClient.patch<Customer>(
+      `/v1/customer/toggle-customer/${encodeURIComponent(document)}?activate=${active}`,
+    )
     return response.data
   },
 
