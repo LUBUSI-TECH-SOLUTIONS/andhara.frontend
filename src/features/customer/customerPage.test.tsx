@@ -460,13 +460,15 @@ test("una edición que termina tarde no toca la venta en curso", async () => {
   await user.click(screen.getByRole("tab", { name: "Productos" }));
   const product = (await screen.findByRole("heading", { name: "Crema Demo" })).closest("tr")!;
   await user.click(within(product).getByRole("button", { name: "Aumentar" }));
-  const sale = useCustomerStore.getState().selectedCustomer;
+  const cart = usePurchaseStore.getState().selectedProducts;
+  expect(cart).toHaveLength(1);
 
   respond();
   await expectToasts("Cliente actualizado correctamente");
 
-  expect(useCustomerStore.getState().selectedCustomer).toBe(sale);
-  expect(usePurchaseStore.getState().selectedProducts).toHaveLength(1);
+  expect(screen.getByText(/Nueva Venta Ana/)).toBeInTheDocument();
+  expect(usePurchaseStore.getState().selectedProducts).toBe(cart);
+  expect(router.state.location.pathname).toBe("/nueva-compra/900000001");
 });
 
 test.each([
@@ -557,7 +559,6 @@ test("volver a la venta con una edición abierta la cierra y carga el cliente de
 
   expect(await screen.findByText("Nueva Venta Luis Ejemplo")).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(useCustomerStore.getState().selectedCustomer?.customer_document).toBe("900000002");
 });
 
 test("agregar venta desde la fila llega a la venta de ese cliente sin diálogos", async () => {
@@ -568,5 +569,4 @@ test("agregar venta desde la fila llega a la venta de ese cliente sin diálogos"
 
   expect(await screen.findByText("Nueva Venta Ana Prueba")).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(useCustomerStore.getState().selectedCustomer?.customer_document).toBe("900000001");
 });

@@ -1,3 +1,4 @@
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Form } from "@/components/ui/form"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -8,7 +9,6 @@ import { PurchaseFormProducts } from "./components/purchaseProductSelector"
 import { PurchaseSumary } from "./components/purchaseSumary"
 import { Button } from "@/components/ui/button"
 import { usePurchaseStore } from "@/app/stores/purchaseStore"
-import { useCustomerStore } from "@/app/stores/customers/customerStore"
 import { useForm } from "react-hook-form"
 import { PurchaseFormValue, purchaseSchema } from "../dashboard/schema/purchaseSchema"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -18,72 +18,45 @@ import { formatCurrency } from "@/lib/format"
 import { formaterDate } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { useEffect, useRef } from "react"
-import { useNavigate, useParams } from "react-router-dom"
+import { useNavigate } from "react-router-dom"
 import { toast } from "sonner"
-import { customerApi } from "@/features/customer/api/customerApi"
-import type { Customer } from "@/features/customer/types/customerTypes"
-import { isSaleCustomer, useSaleCustomer } from "./hooks/useSaleCustomer"
+import { useCustomerHistory } from "@/features/customer"
+import { SaleCustomerContext, useUrlCustomer } from "./hooks/useSaleCustomer"
 
 
 export const PurchasePage = () => {
   const { activeTab, setActiveTab, selectedProducts, createPurchase, isLoading, resetSale } = usePurchaseStore()
-  const { selectedCustomer, setSelectedCustomer, fetchCustomerPurchases, customerPurchase, isHistoryOutdated, clearSelectedCustomer } = useCustomerStore()
   const navigate = useNavigate()
-  const { customer_document: urlDocument } = useParams()
-  const saleCustomer = useSaleCustomer()
-
-  useEffect(() => {
-    return () => {
-      clearSelectedCustomer()
-    }
-  }, [])
-
-  // Elección hecha en la búsqueda cuya URL aún no se actualiza
-  const pendingChoice = useRef<{ customer: Customer; from: string | undefined } | null>(null)
-
-  const chooseCustomer = (customer: Customer) => {
-    pendingChoice.current = { customer, from: urlDocument }
-    setSelectedCustomer(customer)
-    navigate(`/nueva-compra/${encodeURIComponent(customer.customer_document)}`, { replace: true })
-  }
-
-  // La URL manda: carga su cliente siempre que el seleccionado no sirva para esta venta
-  useEffect(() => {
-    const choice = pendingChoice.current
-    if (choice && choice.customer === selectedCustomer && choice.from === urlDocument) return
-    pendingChoice.current = null
-    if (!urlDocument || isSaleCustomer(selectedCustomer, urlDocument)) return
-
-    let ignore = false
-    customerApi.findByDocument(urlDocument)
-      .then((customer) => {
-        if (ignore) return
-        if (!customer) {
-          toast.error(`No se encontró un cliente con el documento ${urlDocument}`)
-        } else if (!customer.customer_state) {
-          toast.error("El cliente está inactivo y no se le puede registrar una venta")
-        } else {
-          setSelectedCustomer(customer)
-        }
-      })
-      .catch((error) => {
-        if (!ignore) toast.error(error.message)
-      })
-    return () => {
-      ignore = true
-    }
-  }, [urlDocument, selectedCustomer])
+  const { saleCustomer, chooseCustomer } = useUrlCustomer()
+  const saleDocument = saleCustomer?.customer_document
+  const saleBranch = saleCustomer?.branch.id_branch
+  const {
+    history,
+    error: historyError,
+    isOutdated: isHistoryOutdated,
+    retry: retryHistory,
+  } = useCustomerHistory(saleDocument)
 
   // Cambia cada vez que se abandona la venta actual
   const currentSale = useRef({})
 
-  // Vacía el carrito al cambiar de cliente y al salir de la pantalla
+  // Cliente cuyo carrito se acaba de vaciar con productos dentro
+  const emptiedDocument = useRef<string | undefined>(undefined)
+
+  // Vacía el carrito al cambiar el cliente o su sede y al salir de la pantalla:
+  // el stock y la venta son de una sede
   useEffect(() => {
+    // Mismo cliente: lo que cambió fue la sede
+    if (saleDocument && emptiedDocument.current === saleDocument) {
+      toast.warning("La sede del cliente cambió. Elige de nuevo los productos")
+    }
     return () => {
+      const hadProducts = usePurchaseStore.getState().selectedProducts.length > 0
+      emptiedDocument.current = hadProducts ? saleDocument : undefined
       currentSale.current = {}
       resetSale()
     }
-  }, [saleCustomer?.customer_document])
+  }, [saleDocument, saleBranch, resetSale])
 
   const form = useForm<PurchaseFormValue>({
     resolver: zodResolver(purchaseSchema),
@@ -104,22 +77,15 @@ export const PurchasePage = () => {
   const lastDocument = useRef<string | undefined>(undefined)
 
   useEffect(() => {
-    const document = saleCustomer?.customer_document
-    if (!document) return
-    if (lastDocument.current && lastDocument.current !== document) {
+    if (!saleDocument) return
+    if (lastDocument.current && lastDocument.current !== saleDocument) {
       form.resetField("remaining_balance")
       form.resetField("delivery_comment")
     }
-    lastDocument.current = document
-  }, [saleCustomer?.customer_document, form])
+    lastDocument.current = saleDocument
+  }, [saleDocument, form])
 
-  const isSelectCustomer = saleCustomer?.branch.id_branch ? false : true
-
-  useEffect(() => {
-    if (saleCustomer?.customer_document) {
-      fetchCustomerPurchases(saleCustomer.customer_document)
-    }
-  }, [saleCustomer])
+  const isSelectCustomer = saleBranch ? false : true
 
   const onSubmit = async (data: PurchaseFormValue) => {
     // Un segundo envío no debe sacar de la pantalla mientras el primero sigue en curso
@@ -146,14 +112,11 @@ export const PurchasePage = () => {
       form.reset()
       navigate("/dashboard")
     } catch {
-      // El aviso ya lo muestra createPurchase; el historial dice si la venta quedó registrada
-      if (currentSale.current === sale) {
-        fetchCustomerPurchases(saleCustomer.customer_document, { keepHistory: true })
-      }
+      // createPurchase ya avisa y vuelve a pedir el historial, que dice si la venta quedó registrada
     }
   }
   return (
-    <>
+    <SaleCustomerContext.Provider value={saleCustomer}>
       <Button
         variant="ghost"
         size="sm"
@@ -215,7 +178,17 @@ export const PurchasePage = () => {
                       No se pudo actualizar el historial. Recarga la página antes de repetir la venta
                     </p>
                   )}
-                  {customerPurchase?.purchases.map((purchase) => (
+                  {!history && historyError && (
+                    <Alert variant="destructive">
+                      <AlertDescription>
+                        {historyError.message}
+                        <Button type="button" variant="outline" size="sm" onClick={retryHistory}>
+                          Reintentar
+                        </Button>
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                  {history?.purchases.map((purchase) => (
                     <Card key={purchase.id_purchase}>
                       <CardHeader className="pb-2">
                         <div className="flex justify-between items-center">
@@ -268,6 +241,6 @@ export const PurchasePage = () => {
           )}
         </CardContent>
       </Card>
-    </>
+    </SaleCustomerContext.Provider>
   )
 }

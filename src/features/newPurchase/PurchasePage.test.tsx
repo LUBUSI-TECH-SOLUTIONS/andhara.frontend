@@ -5,8 +5,8 @@ import { expect, test, vi } from "vitest";
 import { queryClient } from "@/app/queryClient";
 import { useCustomerStore } from "@/app/stores/customers/customerStore";
 import { usePurchaseStore } from "@/app/stores/purchaseStore";
-import { customerApi } from "@/features/customer/api/customerApi";
-import { db, IDS } from "@/test/db";
+import { seedCustomer } from "@/features/customer";
+import { db, findBranch, IDS } from "@/test/db";
 import { expectToasts } from "@/test/expectToasts";
 import { renderApp } from "@/test/renderApp";
 import { server } from "@/test/server";
@@ -71,6 +71,18 @@ const hold = (method: "get" | "post", path: string) => {
   );
   return { respond, requests };
 };
+
+/** Anota la URL de cada petición y deja que la atienda la API simulada. */
+const recordUrls = (path: string) => {
+  const urls: string[] = [];
+  server.use(http.get(path, ({ request }) => void urls.push(request.url)));
+  return urls;
+};
+
+/** Tiempo para que llegue una respuesta que debe ignorarse. */
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+const expectNoToasts = () => expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(0);
 
 const holdSale = () => hold("post", "*/v1/purchase/create");
 
@@ -235,6 +247,8 @@ test("cambiar de cliente vacía el carrito", async () => {
   expect(usePurchaseStore.getState().selectedProducts).toHaveLength(1);
   await changeToLuis(user);
   expect(usePurchaseStore.getState()).toMatchObject(emptySale);
+  // Luis es de otra sede, pero no es una sede que haya cambiado
+  expectNoToasts();
 });
 
 test("salir de la pantalla vacía el carrito", async () => {
@@ -246,13 +260,22 @@ test("salir de la pantalla vacía el carrito", async () => {
 });
 
 test("no muestra el historial de otro cliente", async () => {
+  db.customers[1].last_purchase = { ...db.customers[0].last_purchase!, id_purchase: "compra-2", total_purchase: 23800 };
   const { user } = renderApp("/nueva-compra");
   await selectCustomer(user);
   expect(await screen.findByText(/Compra del/)).toBeInTheDocument();
-  server.use(http.get("*/v1/customer/purchases", () => HttpResponse.error()));
+  server.use(http.get("*/v1/customer/purchases", () => HttpResponse.error(), { once: true }));
   await pickLuis(user);
-  await expectToasts("No se pudo conectar con el servidor");
+  expect(await screen.findByText("No se pudo conectar con el servidor")).toBeInTheDocument();
   expect(screen.queryByText(/Compra del/)).not.toBeInTheDocument();
+  expectNoToasts();
+
+  await user.click(screen.getByRole("button", { name: "Reintentar" }));
+  expect(await screen.findByText(/Compra del/)).toBeInTheDocument();
+  expect(screen.getByText(/23\.800/)).toBeInTheDocument();
+  expect(screen.queryByText("No se pudo conectar con el servidor")).not.toBeInTheDocument();
+  // Reintentar no envía el formulario
+  expect(db.purchases).toEqual([]);
 });
 
 test("una venta confirmada tras salir de la pantalla no mueve al usuario", async () => {
@@ -286,13 +309,12 @@ test("una venta que falla tras cambiar de cliente no trae el historial anterior"
   const sale = holdSale();
   await user.click(screen.getByRole("button", { name: "Crear Venta" }));
   await changeToLuis(user);
-  const history = vi.spyOn(customerApi, "purchases");
+  const history = recordUrls("*/v1/customer/purchases");
 
   sale.respond(HttpResponse.error());
-  // La pantalla decide si recarga el historial antes de que el aviso llegue a verse
   await expectToasts("No se pudo conectar con el servidor");
-  expect(history).not.toHaveBeenCalled();
-  history.mockRestore();
+  await settle();
+  expect(history.filter((url) => url.includes("document=900000001"))).toEqual([]);
 });
 
 test("si tampoco se puede actualizar el historial, lo conserva y avisa en la pantalla", async () => {
@@ -524,63 +546,57 @@ test("una URL sin resultado no deja la venta del cliente anterior", async () => 
 test.each(["/nueva-compra/900000002", "/clientes"])(
   "ignora al cliente de la URL si responde tras ir a %s",
   async (path) => {
-    let respond = () => {};
-    const held = new Promise<void>((resolve) => (respond = resolve));
-    server.use(
-      http.get("*/v1/customer/customers", async ({ request }) => {
-        if (new URL(request.url).searchParams.get("search") === "900000001") await held;
-      }),
-    );
-    const search = vi.spyOn(customerApi, "list");
+    const ana = delay("*/v1/customer/customers", "search=900000001");
     const { router } = renderApp("/nueva-compra/900000001");
-    await waitFor(() => expect(search).toHaveBeenCalled());
+    await waitFor(() => expect(ana.requests).toHaveLength(1));
     await act(() => router.navigate(path));
-    if (path !== "/clientes") await screen.findByText(/Nueva Venta Luis Ejemplo/);
+    const shown = path === "/clientes" ? "900000002" : "Nueva Venta Luis Ejemplo";
+    await screen.findByText(shown);
 
-    respond();
-    await act(async () => {
-      await search.mock.results[0].value;
-    });
-    expect(useCustomerStore.getState().selectedCustomer?.customer_document).not.toBe("900000001");
-    search.mockRestore();
+    ana.release();
+    await settle();
+    expect(screen.getByText(shown)).toBeInTheDocument();
+    expect(screen.queryByText(/Nueva Venta Ana/)).not.toBeInTheDocument();
+    expectNoToasts();
   },
 );
 
 test("muestra los resultados de la última búsqueda", async () => {
-  let respond = () => {};
-  const held = new Promise<void>((resolve) => (respond = resolve));
-  server.use(
-    http.get("*/v1/customer/customers", async ({ request }) => {
-      if (new URL(request.url).searchParams.get("search") === "Ana") await held;
-    }),
-  );
-  const search = vi.spyOn(customerApi, "list");
+  const ana = delay("*/v1/customer/customers", "search=Ana");
   const { user } = renderApp("/nueva-compra");
   await user.type(screen.getByLabelText("Cliente"), "Ana");
-  await waitFor(() => expect(search).toHaveBeenCalledWith(expect.objectContaining({ search: "Ana" })));
+  await waitFor(() => expect(ana.requests).toHaveLength(1));
   await user.clear(screen.getByLabelText("Cliente"));
   await user.type(screen.getByLabelText("Cliente"), "Luis");
   expect(await screen.findByRole("option", { name: /Luis Ejemplo/ })).toBeInTheDocument();
 
-  respond();
-  await act(async () => {
-    await Promise.all(search.mock.results.map((result) => result.value));
-  });
+  ana.release();
+  await settle();
   expect(screen.getByRole("option", { name: /Luis Ejemplo/ })).toBeInTheDocument();
   expect(screen.queryByRole("option", { name: /Ana Prueba/ })).not.toBeInTheDocument();
-  search.mockRestore();
 });
 
 test("buscar en Nueva venta no hereda la página ni la sede de Clientes", async () => {
-  const { filters } = useCustomerStore.getState();
-  useCustomerStore.setState({
-    pageIndex: 3,
-    filters: { ...filters, branch: db.customers[1].branch },
-  });
-  const { user } = renderApp("/nueva-compra");
+  for (let i = 1; i <= 5; i++) db.customers.push({ ...db.customers[1], customer_document: `91000000${i}` });
+  const { user, router } = renderApp("/clientes");
+  await customerRow("900000001");
+  await user.click(screen.getAllByRole("combobox")[0]);
+  await user.click(await screen.findByRole("option", { name: "Sede Valledupar" }));
+  await waitFor(() => expect(screen.queryByText("900000001")).not.toBeInTheDocument());
+  await customerRow("900000002");
+  await user.click(screen.getByRole("button", { name: "Siguiente" }));
+  await customerRow("910000005");
+
+  await act(() => router.navigate("/nueva-compra"));
+  const searches = recordUrls("*/v1/customer/customers");
   await selectCustomer(user);
   expect(await screen.findByText(/Nueva Venta Ana Prueba/)).toBeInTheDocument();
-  expect(useCustomerStore.getState().search).toBe("");
+  expect(searches).toHaveLength(1);
+  expect(Object.fromEntries(new URL(searches[0]).searchParams)).toEqual({ search: "Ana", skip: "0", limit: "20" });
+
+  // Tampoco deja su búsqueda en Clientes
+  await act(() => router.navigate("/clientes"));
+  expect(await screen.findByPlaceholderText("Buscar clientes...")).toHaveValue("");
 });
 
 /** Retiene las peticiones cuya URL contiene `match` y deja que las atienda la API simulada. */
@@ -598,29 +614,10 @@ const delay = (path: string, match: string) => {
   return { release, requests };
 };
 
-/** Retiene el historial de Luis; `release` espera a que su respuesta llegue al store. */
-const delayLuisHistory = () => {
-  const { release, requests } = delay("*/v1/customer/purchases", "900000002");
-  const service = vi.spyOn(customerApi, "purchases");
-  return {
-    requests,
-    release: async () => {
-      const call = service.mock.calls.findIndex(([document]) => document === "900000002");
-      const response = service.mock.results[call].value;
-      service.mockRestore();
-      release();
-      await act(async () => {
-        await response;
-      });
-    },
-  };
-};
-
-// La tabla se vuelve a dibujar hasta que terminan clientes y diagnósticos, que comparten isLoading
+/** Espera a que la tabla termine de cargar: mientras tanto se vuelve a dibujar. */
 const customerRow = async (document: string) => {
   await waitFor(() => {
-    expect(useCustomerStore.getState().isLoading).toBe(false);
-    expect(useCustomerStore.getState().allDiagnoses).not.toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Nuevo cliente" })).toBeEnabled();
     expect(screen.getByText(document)).toBeInTheDocument();
   });
   return within(screen.getByText(document).closest("tr")!);
@@ -629,7 +626,7 @@ const customerRow = async (document: string) => {
 test.each(["antes", "después"])(
   "una hoja de historial pendiente no cambia el cliente de la venta: Ana carga %s",
   async (order) => {
-    const history = delayLuisHistory();
+    const history = delay("*/v1/customer/purchases", "900000002");
     const { user, router } = renderApp("/clientes");
     const luis = await customerRow("900000002");
     const ana = order === "después" ? delay("*/v1/customer/customers", "search=900000001") : null;
@@ -639,10 +636,12 @@ test.each(["antes", "después"])(
     await act(() => router.navigate("/nueva-compra/900000001"));
     if (!ana) await screen.findByText(/Nueva Venta Ana Prueba/);
 
-    await history.release();
+    history.release();
+    await settle();
     ana?.release();
     expect(await screen.findByText(/Nueva Venta Ana Prueba/)).toBeInTheDocument();
-    expect(useCustomerStore.getState().isPurchaseSheetOpen).toBe(false);
+    expect(await screen.findByText(/Compra del/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     await fillDetails(user);
     await goNext(user);
@@ -656,59 +655,209 @@ test.each(["antes", "después"])(
 );
 
 test("un historial que llega tras salir de Clientes no abre la hoja al volver", async () => {
-  const history = delayLuisHistory();
+  const history = delay("*/v1/customer/purchases", "900000002");
   const { user, router } = renderApp("/clientes");
   await user.click((await customerRow("900000002")).getByRole("button", { name: "No registrado" }));
   await waitFor(() => expect(history.requests).toHaveLength(1));
   await act(() => router.navigate("/dashboard"));
-  await history.release();
-  expect(useCustomerStore.getState().isPurchaseSheetOpen).toBe(false);
-  expect(useCustomerStore.getState().selectedCustomer).toBeNull();
+  history.release();
+  await settle();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   await act(() => router.navigate("/clientes"));
   await screen.findByText("900000002");
   expect(screen.queryByRole("dialog", { name: "Compras realizadas" })).not.toBeInTheDocument();
 });
 
-test("con otro cliente seleccionado no se puede registrar la venta", async () => {
-  const { user } = renderApp("/nueva-compra/900000001");
+test("con otro cliente en la URL no se puede registrar la venta", async () => {
+  const { user, router } = renderApp("/nueva-compra/900000001");
   await screen.findByText(/Nueva Venta Ana Prueba/);
   await fillDetails(user);
-  await goNext(user);
-  const crema = await productRow("Crema Demo");
-  await user.click(crema.getByRole("button", { name: "Aumentar" }));
+  await addCrema(user);
   await goNext(user);
   const form = screen.getByRole("button", { name: "Crear Venta" }).closest("form")!;
   const sale = holdSale();
-  const reload = delay("*/v1/customer/customers", "search=900000001");
+  const luis = delay("*/v1/customer/customers", "search=900000002");
 
-  act(() => useCustomerStore.getState().setSelectedCustomer(db.customers[1]));
-  await waitFor(() => expect(reload.requests).toHaveLength(1));
+  await act(() => router.navigate("/nueva-compra/900000002"));
+  await waitFor(() => expect(luis.requests).toHaveLength(1));
   await act(async () => {
     fireEvent.submit(form);
   });
-  expect(screen.queryByText(/Luis/)).not.toBeInTheDocument();
-  expect(screen.queryByDisplayValue("Luis")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Nueva Venta Ana/)).not.toBeInTheDocument();
+  expect(screen.queryByDisplayValue("Ana")).not.toBeInTheDocument();
   expect(screen.queryByText(/Compra del/)).not.toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "Productos" })).toBeDisabled();
   expect(screen.getByRole("tab", { name: "Resumen" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Siguiente" })).toBeDisabled();
   expect(usePurchaseStore.getState()).toMatchObject(emptySale);
 
-  reload.release();
-  expect(await screen.findByText(/Nueva Venta Ana Prueba/)).toBeInTheDocument();
-  expect(await screen.findByText(/Compra del/)).toBeInTheDocument();
+  luis.release();
+  expect(await screen.findByText(/Nueva Venta Luis Ejemplo/)).toBeInTheDocument();
+  expect(usePurchaseStore.getState()).toMatchObject(emptySale);
   expect(sale.requests).toHaveLength(0);
 });
 
-test("un cliente inactivo ya seleccionado tampoco puede comprar", async () => {
-  useCustomerStore.setState({ selectedCustomer: db.customers[2] });
-  const search = vi.spyOn(customerApi, "findByDocument");
-  renderApp("/nueva-compra/900000003");
+test("un cliente que quedó inactivo desde la última visita tampoco puede comprar", async () => {
+  const { router } = renderApp("/nueva-compra/900000001");
+  await screen.findByText(/Nueva Venta Ana Prueba/);
+  await act(() => router.navigate("/clientes"));
+  db.customers[0].customer_state = false;
+
+  await act(() => router.navigate("/nueva-compra/900000001"));
   await expectToasts("El cliente está inactivo y no se le puede registrar una venta");
   expect(screen.getByRole("tab", { name: "Productos" })).toBeDisabled();
-  expect(screen.queryByText(/Nueva Venta Eva/)).not.toBeInTheDocument();
-  expect(search).toHaveBeenCalledTimes(1);
-  search.mockRestore();
+  expect(screen.getByRole("tab", { name: "Resumen" })).toBeDisabled();
+  expect(screen.queryByText(/Nueva Venta Ana/)).not.toBeInTheDocument();
+});
+
+const addCrema = async (user: UserEvent) => {
+  await user.click(screen.getByRole("tab", { name: "Productos" }));
+  await user.click((await productRow("Crema Demo")).getByRole("button", { name: "Aumentar" }));
+};
+
+const sellCrema = async (user: UserEvent) => {
+  await fillDetails(user);
+  await addCrema(user);
+  await goNext(user);
+  await user.click(screen.getByRole("button", { name: "Crear Venta" }));
+  await waitFor(() => expect(db.purchases).toHaveLength(1));
+};
+
+test("volver a entrar usa la sede actual del cliente", async () => {
+  const { user, router } = renderApp("/nueva-compra/900000001");
+  await screen.findByText(/Nueva Venta Ana Prueba/);
+  await act(() => router.navigate("/clientes"));
+  db.customers[0].branch = findBranch(IDS.valledupar);
+  const ana = delay("*/v1/customer/customers", "search=900000001");
+
+  await act(() => router.navigate("/nueva-compra/900000001"));
+  await waitFor(() => expect(ana.requests).toHaveLength(1));
+  // Mientras tanto no sirve lo cargado en la visita anterior
+  expect(screen.queryByText(/Nueva Venta Ana/)).not.toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Productos" })).toBeDisabled();
+
+  ana.release();
+  await screen.findByText(/Nueva Venta Ana Prueba/);
+  await sellCrema(user);
+  expect(db.purchases[0]).toMatchObject({ customer_document: "900000001", id_branch: IDS.valledupar });
+});
+
+test("volver por la URL a un cliente elegido en la búsqueda usa su sede actual", async () => {
+  const { user, router } = renderApp("/nueva-compra");
+  await selectCustomer(user);
+  await screen.findByText(/Nueva Venta Ana Prueba/);
+  await act(() => router.navigate("/nueva-compra/900000002"));
+  await screen.findByText(/Nueva Venta Luis Ejemplo/);
+  db.customers[0].branch = findBranch(IDS.valledupar);
+
+  await act(() => router.navigate("/nueva-compra/900000001"));
+  await screen.findByText(/Nueva Venta Ana Prueba/);
+  await sellCrema(user);
+  expect(db.purchases[0]).toMatchObject({ customer_document: "900000001", id_branch: IDS.valledupar });
+});
+
+test("elegir a otro y volver por la URL al primero usa su sede actual", async () => {
+  const { user, router } = renderApp("/nueva-compra/900000002");
+  await screen.findByText(/Nueva Venta Luis Ejemplo/);
+  await selectCustomer(user);
+  await screen.findByText(/Nueva Venta Ana Prueba/);
+  // Luis es también la URL desde la que se eligió a Ana
+  await act(() => router.navigate("/nueva-compra/900000002"));
+  await screen.findByText(/Nueva Venta Luis Ejemplo/);
+  db.customers[0].branch = findBranch(IDS.valledupar);
+
+  await act(() => router.navigate("/nueva-compra/900000001"));
+  await screen.findByText(/Nueva Venta Ana Prueba/);
+  await sellCrema(user);
+  expect(db.purchases[0]).toMatchObject({ customer_document: "900000001", id_branch: IDS.valledupar });
+});
+
+test("mientras se consulta al cliente no se puede avanzar", async () => {
+  const ana = delay("*/v1/customer/customers", "search=900000001");
+  renderApp("/nueva-compra/900000001");
+  await waitFor(() => expect(ana.requests).toHaveLength(1));
+  expect(screen.getByRole("tab", { name: "Productos" })).toBeDisabled();
+  expect(screen.getByRole("tab", { name: "Resumen" })).toBeDisabled();
+  expectNoToasts();
+
+  ana.release();
+  await screen.findByText(/Nueva Venta Ana Prueba/);
+  expect(screen.getByRole("tab", { name: "Productos" })).toBeEnabled();
+});
+
+test.each([
+  ["Luis primero", ["luis", "ana"]],
+  ["Ana primero", ["ana", "luis"]],
+] as const)("con Ana, Luis y Ana, y respuestas en desorden, manda la URL: %s", async (_, order) => {
+  const held = {
+    ana: delay("*/v1/customer/customers", "search=900000001"),
+    luis: delay("*/v1/customer/customers", "search=900000002"),
+  };
+  const { router } = renderApp("/nueva-compra/900000001");
+  await waitFor(() => expect(held.ana.requests).toHaveLength(1));
+  await act(() => router.navigate("/nueva-compra/900000002"));
+  await waitFor(() => expect(held.luis.requests).toHaveLength(1));
+  await act(() => router.navigate("/nueva-compra/900000001"));
+
+  for (const name of order) {
+    held[name].release();
+    await settle();
+    expect(screen.queryByText(/Nueva Venta Luis/)).not.toBeInTheDocument();
+  }
+  expect(await screen.findByText("Nueva Venta Ana Prueba")).toBeInTheDocument();
+  expect(await screen.findByText(/Compra del/)).toBeInTheDocument();
+  expectNoToasts();
+});
+
+const BRANCH_CHANGED = "La sede del cliente cambió. Elige de nuevo los productos";
+
+test("si cambia la sede durante la venta, vacía el carrito y avisa", async () => {
+  const { user } = renderApp("/nueva-compra/900000001");
+  await screen.findByText(/Nueva Venta Ana Prueba/);
+  await addCrema(user);
+  expect(usePurchaseStore.getState().selectedProducts).toHaveLength(1);
+
+  act(() => void seedCustomer({ ...db.customers[0], branch: findBranch(IDS.valledupar) }));
+
+  await expectToasts(BRANCH_CHANGED);
+  expect(usePurchaseStore.getState()).toMatchObject(emptySale);
+});
+
+test("si cambia la sede con el carrito vacío, no avisa", async () => {
+  const { user } = renderApp("/nueva-compra/900000001");
+  await screen.findByText(/Nueva Venta Ana Prueba/);
+
+  act(() => void seedCustomer({ ...db.customers[0], branch: findBranch(IDS.valledupar) }));
+
+  await user.click(screen.getByRole("tab", { name: "Productos" }));
+  expect(await screen.findByText("Productos Disponibles en Sede Valledupar")).toBeInTheDocument();
+  expectNoToasts();
+});
+
+test("si cambia otro dato del cliente, conserva el carrito", async () => {
+  const { user } = renderApp("/nueva-compra/900000001");
+  await screen.findByText(/Nueva Venta Ana Prueba/);
+  await addCrema(user);
+  const cart = usePurchaseStore.getState().selectedProducts;
+
+  act(() => void seedCustomer({ ...db.customers[0], customer_first_name: "Anita" }));
+
+  expect(await screen.findByText("Nueva Venta Anita Prueba")).toBeInTheDocument();
+  expect(usePurchaseStore.getState().selectedProducts).toBe(cart);
+  expect(cart).toHaveLength(1);
+  expectNoToasts();
+});
+
+test("cambiar de pestaña no vuelve a consultar al cliente", async () => {
+  const urls = recordUrls("*/v1/customer/customers");
+  const { user } = renderApp("/nueva-compra/900000001");
+  await screen.findByText(/Nueva Venta Ana Prueba/);
+  for (const name of ["Productos", "Resumen", "Detalle"]) {
+    await user.click(screen.getByRole("tab", { name }));
+    expect(screen.getByText("Nueva Venta Ana Prueba")).toBeInTheDocument();
+  }
+  await settle();
+  expect(urls.filter((url) => url.includes("search=900000001"))).toHaveLength(1);
 });
 
 test("elegir un cliente en la búsqueda no agrega una página al historial", async () => {
@@ -792,5 +941,5 @@ test("un cliente nuevo abierto durante una venta empieza vacío", async () => {
   const dialog = await screen.findByRole("dialog", { name: "Crear Cliente" });
   expect(within(dialog).getByLabelText("Documento")).toHaveValue("");
   expect(within(dialog).getByLabelText("Nombre")).toHaveValue("");
-  expect(useCustomerStore.getState().selectedCustomer?.customer_document).toBe("900000001");
+  expect(screen.getByText("Nueva Venta Ana Prueba")).toBeInTheDocument();
 });

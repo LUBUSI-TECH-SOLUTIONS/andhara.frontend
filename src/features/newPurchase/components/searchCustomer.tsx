@@ -1,6 +1,5 @@
 import { useState } from "react"
-import type { Customer } from "@/features/customer/types/customerTypes"
-import { useCustomerSearch } from "@/features/newPurchase/hooks/useCustomerSearch"
+import { useCustomerSearch, type Customer } from "@/features/customer"
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from "@/components/ui/command"
 import { Input } from "@/components/ui/input"
 import { FormControl } from "@/components/ui/form"
