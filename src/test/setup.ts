@@ -11,6 +11,7 @@ import { useDashboardStore } from "@/app/stores/dashboardStore";
 import { incomesStore } from "@/app/stores/dashboard_detail/dashboardDetailStore";
 import { usePurchaseStore } from "@/app/stores/purchaseStore";
 import { useRegisterStore } from "@/app/stores/registerStore";
+import { resetCustomerView } from "@/features/customer/store";
 import { resetDb } from "./db";
 import { server } from "./server";
 
@@ -47,6 +48,7 @@ Element.prototype.releasePointerCapture = () => {};
 const resetStores = () => {
   useAuthStore.setState(useAuthStore.getInitialState(), true);
   useCustomerStore.setState(useCustomerStore.getInitialState(), true);
+  resetCustomerView();
   usePurchaseStore.setState(usePurchaseStore.getInitialState(), true);
   useRegisterStore.setState(useRegisterStore.getInitialState(), true);
   useDashboardStore.setState(useDashboardStore.getInitialState(), true);
